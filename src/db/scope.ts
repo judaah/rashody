@@ -1,6 +1,7 @@
 // Траты для режима «Я / Партнёр / Вместе». Мои и партнёра лежат в разных таблицах;
 // здесь они читаются нужными и помечаются владельцем.
 
+import { categoryName } from '../lib/i18n';
 import type { Table } from 'dexie';
 import { db, type Category, type Expense } from './db';
 import { sortNewestFirst } from './repo';
@@ -33,7 +34,10 @@ export async function scopedRecent(limit: number, scope: Scope): Promise<OwnedEx
   const all = await read(scope, async (t) => {
     const top = await t.orderBy('date').reverse().limit(limit).toArray();
     if (top.length === 0) return [];
-    return t.where('date').aboveOrEqual(top[top.length - 1].date).toArray();
+    return t
+      .where('date')
+      .aboveOrEqual(top[top.length - 1].date)
+      .toArray();
   });
   return all.slice(0, limit);
 }
@@ -41,7 +45,9 @@ export async function scopedRecent(limit: number, scope: Scope): Promise<OwnedEx
 export async function scopedSearch(query: string, scope: Scope, categories: Map<string, Category>): Promise<OwnedExpense[]> {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const matchedCats = new Set([...categories.values()].filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id));
+  const matchedCats = new Set(
+    [...categories.values()].filter((c) => categoryName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q)).map((c) => c.id),
+  );
   return read(scope, (t) => t.filter((e) => e.note.toLowerCase().includes(q) || matchedCats.has(e.categoryId)).toArray());
 }
 

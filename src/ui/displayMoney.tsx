@@ -1,35 +1,94 @@
-// Валюта просмотра: в ней показываются итоги, суммы по дням и категориям, отчёты и бюджеты.
-// Внутри всё хранится в рублях (копейках) — пересчёт только при показе, по последнему курсу ЦБ.
-
+// Валюта ввода и валюта итогов принадлежат владельцу устройства и не входят в снимок пары.
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
+import type { Expense } from '../db/db';
+import { getSetting, setSetting } from '../db/repo';
+import { latestRate, refreshRates } from '../db/rates';
 import { formatMoney, formatMoneyCompact, RUB } from '../lib/money';
+import { CBR_CURRENCIES, roundMinor } from '../lib/rates';
+import { t } from '../lib/i18n';
+import { showToast } from './toast';
 
 export const SETTING_DISPLAY_CURRENCY = 'displayCurrency';
+export const SETTING_INPUT_CURRENCY = 'inputCurrency';
 
 export interface DisplayCurrency {
   code: string;
   /** Рублей за 1 единицу валюты; у рубля — 1. */
   rate: number;
-  /** Дата курса ЦБ; null у рубля. */
   rateDate: string | null;
 }
 
 export const RUB_DISPLAY: DisplayCurrency = { code: RUB, rate: 1, rateDate: null };
 
-const Ctx = createContext<DisplayCurrency>(RUB_DISPLAY);
-export const DisplayCurrencyProvider = Ctx.Provider;
+const preferences = createContext({ input: RUB, requested: RUB, display: RUB_DISPLAY });
+export const DisplayCurrencyProvider = preferences.Provider;
+export const useInputCurrency = () => useContext(preferences).input;
+export const useRequestedCurrency = () => useContext(preferences).requested;
 
-/** Рубли (копейки) → валюта просмотра (её минорные единицы). */
-export const toDisplay = (rubMinor: number, d: DisplayCurrency) => (d.code === RUB ? rubMinor : Math.round(rubMinor / d.rate));
+const supported = (code: string) => (CBR_CURRENCIES.includes(code) ? code : RUB);
+
+export async function currencyPreferences() {
+  const input = supported(await getSetting<string>(SETTING_INPUT_CURRENCY, RUB));
+  // По умолчанию новые траты и итоги в одной валюте. Явный выбор итогов имеет приоритет.
+  const requested = supported(await getSetting<string>(SETTING_DISPLAY_CURRENCY, input));
+  const rate = requested === RUB ? null : await latestRate(requested);
+  const display = rate && Number.isFinite(rate.rate) && rate.rate > 0 ? { code: requested, rate: rate.rate, rateDate: rate.date } : RUB_DISPLAY;
+  return { input, requested, display };
+}
+
+export async function chooseCurrency(key: typeof SETTING_DISPLAY_CURRENCY | typeof SETTING_INPUT_CURRENCY, code: string) {
+  await setSetting(key, code);
+  if (code === RUB || (await latestRate(code))) return;
+  if (navigator.onLine) {
+    try {
+      await refreshRates();
+    } catch {
+      // Покажем понятное предупреждение ниже.
+    }
+  }
+  const { requested, display, input } = await currencyPreferences();
+  if (code === requested && display.code !== code) {
+    showToast(
+      t(
+        `Пока нет курса ${code}. Итоги временно в рублях.`,
+        `No ${code} rate yet. Totals are temporarily in rubles.`,
+        `Cambio ${code} non disponibile. Totali provvisori in rubli.`,
+      ),
+    );
+  } else if (code === input && !(await latestRate(code))) {
+    showToast(
+      t('Для новой траты укажи курс вручную', 'Enter the exchange rate when adding an expense', 'Inserisci il cambio quando aggiungi una spesa'),
+    );
+  }
+}
+
+/** Для рублёвых лимитов и предварительного расчёта в редакторе. */
+export const toDisplay = (rubMinor: number, d: DisplayCurrency) => (d.code === RUB ? rubMinor : roundMinor(rubMinor / d.rate));
+
+/**
+ * Нативную сумму (например, EUR → EUR) никогда не пропускаем через RUB повторно.
+ * В рублях используем уже зафиксированную стоимость, в остальных случаях — её
+ * эквивалент по последнему курсу валюты просмотра. Округляем до сложения,
+ * чтобы сумма видимых строк совпадала с итогом у обоих партнёров.
+ */
+export function moneyFor(d: DisplayCurrency) {
+  const convert = (rub: number) => toDisplay(rub, d);
+  const amount = (e: Expense) => (e.currency === d.code ? e.amount : convert(e.amountRub));
+  const fmtDisplay = (minor: number) => formatMoney(minor, d.code);
+  const fmtDisplayCompact = (minor: number) => formatMoneyCompact(minor, d.code);
+  return {
+    ...d,
+    amount,
+    convert,
+    fmtDisplay,
+    fmtDisplayCompact,
+    sum: (expenses: Expense[]) => expenses.reduce((total, e) => total + amount(e), 0),
+    fmt: (rub: number) => fmtDisplay(convert(rub)),
+    fmtCompact: (rub: number) => fmtDisplayCompact(convert(rub)),
+  };
+}
 
 export function useMoney() {
-  const d = useContext(Ctx);
-  return {
-    code: d.code,
-    rateDate: d.rateDate,
-    /** Сумма в рублях → строка в валюте просмотра. */
-    fmt: (rubMinor: number) => formatMoney(toDisplay(rubMinor, d), d.code),
-    fmtCompact: (rubMinor: number) => formatMoneyCompact(toDisplay(rubMinor, d), d.code),
-  };
+  return moneyFor(useContext(preferences).display);
 }

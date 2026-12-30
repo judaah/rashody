@@ -1,14 +1,14 @@
 {
   "name": "rashody",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 8680 --strictPort",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1 --port 8681 --strictPort",
     "test": "vitest run",
-    "icons": "pwa-assets-generator",
+    "icons": "pwa-assets-generator && mv art/favicon.ico art/apple-*.png art/maskable-*.png art/pwa-*.png public/",
     "build:sync": "esbuild sync-server/yandex.ts --bundle --platform=node --target=node22 --format=cjs --outfile=sync-server/dist/index.js && node -e \"require('fs').writeFileSync('sync-server/dist/package.json', JSON.stringify({type:'commonjs'}))\""
   },
   "dependencies": {

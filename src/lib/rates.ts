@@ -1,15 +1,65 @@
 // Курсы ЦБ РФ с cbr-xml-daily.ru. В запросе только дата — никаких данных о тратах.
 // Курс храним «рублей за 1 единицу валюты»; ЦБ даёт его за номинал (100 KZT = 17,98 ₽).
 
+import { t, locale } from './i18n';
 import { addDays } from './dates';
 import { RUB } from './money';
 
 /** Валюты, которые публикует ЦБ (без СДР). */
 export const CBR_CURRENCIES = [
-  'USD', 'EUR', 'CNY', 'KZT', 'TRY', 'AED', 'GEL', 'AMD', 'BYN', 'UZS', 'KGS', 'TJS', 'AZN', 'THB', 'VND', 'INR',
-  'GBP', 'JPY', 'KRW', 'CHF', 'HKD', 'SGD', 'IDR', 'EGP', 'SAR', 'QAR', 'BHD', 'OMR', 'CAD', 'AUD', 'NZD', 'CZK',
-  'PLN', 'HUF', 'RON', 'RSD', 'SEK', 'NOK', 'DKK', 'MDL', 'MNT', 'TMT', 'UAH', 'BRL', 'ZAR', 'BDT', 'BOB', 'CUP',
-  'DZD', 'ETB', 'IRR', 'MMK', 'NGN',
+  'USD',
+  'EUR',
+  'CNY',
+  'KZT',
+  'TRY',
+  'AED',
+  'GEL',
+  'AMD',
+  'BYN',
+  'UZS',
+  'KGS',
+  'TJS',
+  'AZN',
+  'THB',
+  'VND',
+  'INR',
+  'GBP',
+  'JPY',
+  'KRW',
+  'CHF',
+  'HKD',
+  'SGD',
+  'IDR',
+  'EGP',
+  'SAR',
+  'QAR',
+  'BHD',
+  'OMR',
+  'CAD',
+  'AUD',
+  'NZD',
+  'CZK',
+  'PLN',
+  'HUF',
+  'RON',
+  'RSD',
+  'SEK',
+  'NOK',
+  'DKK',
+  'MDL',
+  'MNT',
+  'TMT',
+  'UAH',
+  'BRL',
+  'ZAR',
+  'BDT',
+  'BOB',
+  'CUP',
+  'DZD',
+  'ETB',
+  'IRR',
+  'MMK',
+  'NGN',
 ];
 
 export interface ParsedRates {
@@ -31,14 +81,15 @@ type CbrJson = {
 export function parseCbr(json: unknown, which: 'current' | 'previous' = 'current'): ParsedRates {
   const data = json as CbrJson;
   const dateField = which === 'current' ? data?.Date : data?.PreviousDate;
-  if (typeof dateField !== 'string' || typeof data.Valute !== 'object' || !data.Valute) {
-    throw new Error('Неожиданный ответ ЦБ');
+  if (typeof dateField !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(dateField) || typeof data.Valute !== 'object' || !data.Valute) {
+    throw new Error(t('Неожиданный ответ ЦБ', 'Unexpected central bank response', 'Risposta inattesa della banca centrale'));
   }
   const rates: ParsedRates['rates'] = [];
   for (const v of Object.values(data.Valute)) {
-    const value = which === 'current' ? v.Value : v.Previous;
-    if (typeof v.CharCode !== 'string' || typeof v.Nominal !== 'number' || typeof value !== 'number') continue;
-    if (v.Nominal <= 0 || value <= 0) continue;
+    const value = which === 'current' ? v?.Value : v?.Previous;
+    if (!v || typeof v.CharCode !== 'string' || !/^[A-Z]{3}$/.test(v.CharCode) || typeof v.Nominal !== 'number' || typeof value !== 'number')
+      continue;
+    if (!Number.isFinite(v.Nominal) || !Number.isFinite(value) || v.Nominal <= 0 || value <= 0) continue;
     rates.push({ currency: v.CharCode, rate: value / v.Nominal });
   }
   return { date: dateField.slice(0, 10), rates };
@@ -72,13 +123,9 @@ function fetchWithTimeout(url: string): Promise<Response> {
  * проверили первым запросом, поэтому такую ошибку считаем «курса на этот день нет» и идём
  * на день назад (в новогодние праздники пропуск бывает больше недели).
  */
-export async function fetchCbrRates(
-  date: string,
-  fetchImpl: FetchLike = fetchWithTimeout,
-  maxDaysBack = 14,
-): Promise<ParsedRates | null> {
+export async function fetchCbrRates(date: string, fetchImpl: FetchLike = fetchWithTimeout, maxDaysBack = 14): Promise<ParsedRates | null> {
   const latestResponse = await fetchImpl(CBR_LATEST_URL);
-  if (!latestResponse.ok) throw new Error(`ЦБ ответил ${latestResponse.status}`);
+  if (!latestResponse.ok) throw new Error(`${t('ЦБ ответил', 'Central bank error', 'Errore della banca centrale')} ${latestResponse.status}`);
   const latestJson: unknown = await latestResponse.json();
   const latest = parseCbr(latestJson);
   if (date >= latest.date) return latest;
@@ -93,13 +140,19 @@ export async function fetchCbrRates(
       continue;
     }
     if (response.status === 404) continue;
-    if (!response.ok) throw new Error(`ЦБ ответил ${response.status}`);
+    if (!response.ok) throw new Error(`${t('ЦБ ответил', 'Central bank error', 'Errore della banca centrale')} ${response.status}`);
     return parseCbr(await response.json());
   }
   return null;
 }
 
-export const toRub = (amount: number, rate: number) => Math.round(amount * rate);
+// Возврат компенсирует трату и на границе половины копейки.
+export function roundMinor(value: number) {
+  const abs = Math.abs(value);
+  const rounded = Number.isInteger(abs) ? abs : Math.round(abs + Number.EPSILON * abs * 0.5);
+  return value < 0 && rounded ? -rounded : rounded;
+}
+export const toRub = (amount: number, rate: number) => roundMinor(amount * rate);
 
 /** Номинал для показа: курс мелких валют удобнее читать за 100 или 10 000 единиц, как у ЦБ. */
 export function displayNominal(rate: number): number {
@@ -108,21 +161,21 @@ export function displayNominal(rate: number): number {
   return nominal;
 }
 
-const rateFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, minimumFractionDigits: 2 });
-
 /** «1 USD = 80,54 ₽», «100 KZT = 17,98 ₽» */
-export function formatRate(rate: number, currency: string): string {
+export function formatRate(rate: number, currency: string, precision = 2): string {
   const nominal = displayNominal(rate);
-  return `${nominal.toLocaleString('ru-RU')} ${currency} = ${rateFmt.format(rate * nominal)} ₽`;
+  const rateFmt = new Intl.NumberFormat(locale(), { maximumFractionDigits: precision, minimumFractionDigits: 2 });
+  return `${nominal.toLocaleString(locale())} ${currency} = ${rateFmt.format(rate * nominal)} ₽`;
 }
 
-let namesFmt: Intl.DisplayNames | null = null;
+const names = new Map<string, Intl.DisplayNames>();
 
 /** «Доллар США», «Казахстанский тенге». */
 export function currencyName(code: string): string {
-  if (code === RUB) return 'Российский рубль';
+  if (code === RUB) return t('Российский рубль', 'Russian ruble', 'Rublo russo');
   try {
-    namesFmt ??= new Intl.DisplayNames(['ru'], { type: 'currency' });
+    if (!names.has(locale())) names.set(locale(), new Intl.DisplayNames([locale()], { type: 'currency' }));
+    const namesFmt = names.get(locale())!;
     const name = namesFmt.of(code) ?? code;
     return name.charAt(0).toUpperCase() + name.slice(1);
   } catch {
@@ -132,6 +185,6 @@ export function currencyName(code: string): string {
 
 /** «$», «€», «₸»; если у валюты нет своего знака — её код. */
 export function currencySymbol(code: string): string {
-  const parts = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(1);
+  const parts = new Intl.NumberFormat(locale(), { style: 'currency', currency: code, currencyDisplay: 'narrowSymbol' }).formatToParts(1);
   return parts.find((p) => p.type === 'currency')?.value ?? code;
 }

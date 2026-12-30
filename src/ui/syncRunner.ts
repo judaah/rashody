@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 // Когда ходить к посреднику: при запуске, раз в минуту, когда приложение снова на экране,
 // когда появилась сеть и через 3 секунды после моих правок. Одновременно — только один обмен.
 
@@ -12,7 +13,14 @@ export const SYNC_URL: string | undefined = import.meta.env.VITE_SYNC_URL || und
 const transport: Transport | null = SYNC_URL ? httpTransport(SYNC_URL) : null;
 
 export function relay(): Transport {
-  if (!transport) throw new SyncError('Обмен с партнёром не настроен в этой сборке приложения');
+  if (!transport)
+    throw new SyncError(
+      t(
+        'Обмен с партнёром не настроен в этой сборке приложения',
+        'Partner sync is not configured in this build.',
+        'Sincronizzazione con il partner non configurata in questa versione.',
+      ),
+    );
   return transport;
 }
 
@@ -43,7 +51,14 @@ export function runSync(): Promise<SyncState | null> {
       })
       .catch((err: unknown) => {
         const offline = err instanceof TypeError || !navigator.onLine;
-        emit({ running: false, error: offline ? 'Нет связи с посредником — обменяемся, когда появится сеть' : String((err as Error).message ?? err) });
+        const error = offline
+          ? t(
+              'Нет связи с посредником — обменяемся, когда появится сеть',
+              'Server unavailable. Sync will resume when you’re back online.',
+              'Server non raggiungibile. La sincronizzazione riprenderà al ritorno della connessione.',
+            )
+          : String((err as Error).message ?? err);
+        emit({ running: false, error });
         return null;
       })
       .finally(() => {

@@ -1,5 +1,7 @@
 import { db, type Budget, type Category, type Expense, type ExpenseSource, type RateSource, type Template } from './db';
 import { RUB } from '../lib/money';
+import { resolveRate } from './rates';
+import { categoryName, t } from '../lib/i18n';
 import { toRub } from '../lib/rates';
 import { monthRange } from '../lib/dates';
 
@@ -18,16 +20,31 @@ export interface NewExpense {
 
 const newId = () => crypto.randomUUID();
 
+function expenseRate(currency: string, rate?: number): number {
+  if (currency === RUB) return 1;
+  if (!rate || !Number.isFinite(rate) || rate <= 0) {
+    throw new Error(t(`Нет курса для ${currency}`, `No rate for ${currency}`, `Cambio non disponibile per ${currency}`));
+  }
+  return rate;
+}
+
+function convertedAmount(amount: number, rate: number): number {
+  const rub = toRub(amount, rate);
+  if (!Number.isSafeInteger(amount) || !Number.isSafeInteger(rub)) {
+    throw new Error(t('Проверь сумму и курс', 'Check the amount and rate', 'Controlla l’importo e il cambio'));
+  }
+  return rub;
+}
+
 export async function addExpense(input: NewExpense): Promise<Expense> {
   const now = Date.now();
   const currency = input.currency ?? RUB;
-  if (currency !== RUB && !(input.rate && input.rate > 0)) throw new Error(`Нет курса для ${currency}`);
-  const rate = currency === RUB ? 1 : input.rate!;
+  const rate = expenseRate(currency, input.rate);
   const expense: Expense = {
     id: newId(),
     amount: input.amount,
     currency,
-    amountRub: toRub(input.amount, rate),
+    amountRub: convertedAmount(input.amount, rate),
     rate,
     categoryId: input.categoryId,
     date: input.date,
@@ -45,16 +62,21 @@ export async function addExpense(input: NewExpense): Promise<Expense> {
 export type ExpensePatch = Partial<Pick<Expense, 'amount' | 'categoryId' | 'date' | 'note' | 'currency' | 'rate' | 'rateSource'>>;
 
 export async function updateExpense(id: string, patch: ExpensePatch): Promise<void> {
-  const current = await db.expenses.get(id);
-  if (!current) throw new Error('Трата не найдена');
-  const next: Expense = { ...current, ...patch, updatedAt: Date.now() };
-  if (patch.note !== undefined) next.note = patch.note.trim();
-  if (next.currency === RUB) {
-    next.rate = 1;
-    delete next.rateSource;
-  }
-  next.amountRub = toRub(next.amount, next.rate);
-  await db.expenses.put(next);
+  await db.transaction('rw', db.expenses, async () => {
+    const current = await db.expenses.get(id);
+    if (!current) throw new Error(t('Трата не найдена', 'Expense not found', 'Spesa non trovata'));
+    const next: Expense = { ...current, ...patch, updatedAt: Date.now() };
+    if (patch.note !== undefined) next.note = patch.note.trim();
+    // При смене валюты или даты нельзя случайно применить курс старой записи.
+    const needsRate = current.currency !== next.currency || current.date !== next.date;
+    next.rate = expenseRate(next.currency, needsRate ? patch.rate : next.rate);
+    if (next.currency === RUB) delete next.rateSource;
+    else if (needsRate || patch.rate !== undefined) next.rateSource = patch.rateSource ?? 'manual';
+    if (needsRate || next.amount !== current.amount || next.rate !== current.rate) {
+      next.amountRub = convertedAmount(next.amount, next.rate);
+    }
+    await db.expenses.put(next);
+  });
 }
 
 export async function deleteExpense(id: string): Promise<Expense | undefined> {
@@ -66,11 +88,6 @@ export async function deleteExpense(id: string): Promise<Expense | undefined> {
 /** Трата с тем же чеком или строкой выписки — чтобы не записать её дважды. */
 export async function findByExternalId(externalId: string): Promise<Expense | undefined> {
   return db.expenses.where('externalId').equals(externalId).first();
-}
-
-/** Последняя записанная трата (по времени создания). */
-export async function lastCreatedExpense(): Promise<Expense | undefined> {
-  return db.expenses.orderBy('createdAt').last();
 }
 
 /** Вернуть удалённую трату как была (для «Вернуть» в тосте). */
@@ -103,10 +120,10 @@ export function sortNewestFirst<T extends Expense>(items: T[]): T[] {
 export async function searchExpenses(query: string, categories: Category[]): Promise<Expense[]> {
   const q = query.trim().toLowerCase();
   if (!q) return [];
-  const matchedCats = new Set(categories.filter((c) => c.name.toLowerCase().includes(q)).map((c) => c.id));
-  const items = await db.expenses
-    .filter((e) => e.note.toLowerCase().includes(q) || matchedCats.has(e.categoryId))
-    .toArray();
+  const matchedCats = new Set(
+    categories.filter((c) => categoryName(c).toLowerCase().includes(q) || c.name.toLowerCase().includes(q)).map((c) => c.id),
+  );
+  const items = await db.expenses.filter((e) => e.note.toLowerCase().includes(q) || matchedCats.has(e.categoryId)).toArray();
   return sortNewestFirst(items);
 }
 
@@ -156,14 +173,28 @@ export async function allTemplates(): Promise<Template[]> {
   return db.templates.orderBy('order').toArray();
 }
 
-export async function saveTemplate(input: Pick<Template, 'name' | 'amount' | 'categoryId'> & { id?: string }): Promise<Template> {
+export async function saveTemplate(
+  input: Pick<Template, 'name' | 'amount' | 'categoryId'> & { id?: string; currency?: string },
+): Promise<Template> {
   const name = input.name.trim();
   if (input.id) {
-    await db.templates.update(input.id, { name, amount: input.amount, categoryId: input.categoryId });
+    await db.templates.update(input.id, {
+      name,
+      amount: input.amount,
+      categoryId: input.categoryId,
+      ...(input.currency ? { currency: input.currency } : {}),
+    });
     return (await db.templates.get(input.id))!;
   }
   const last = await db.templates.orderBy('order').last();
-  const template: Template = { id: newId(), name, amount: input.amount, currency: RUB, categoryId: input.categoryId, order: (last?.order ?? -1) + 1 };
+  const template: Template = {
+    id: newId(),
+    name,
+    amount: input.amount,
+    currency: input.currency ?? RUB,
+    categoryId: input.categoryId,
+    order: (last?.order ?? -1) + 1,
+  };
   await db.templates.add(template);
   return template;
 }
@@ -180,10 +211,13 @@ export async function moveTemplate(id: string, direction: -1 | 1): Promise<void>
 
 /** Трата из шаблона: имя шаблона идёт в заметку, если оно не повторяет категорию. */
 export async function addExpenseFromTemplate(template: Template, category: Category, date: string): Promise<Expense> {
+  const info = template.currency === RUB ? null : await resolveRate(template.currency, date);
   const sameAsCategory = template.name.trim().toLowerCase() === category.name.trim().toLowerCase();
   return addExpense({
     amount: template.amount,
     currency: template.currency,
+    rate: info?.rate,
+    rateSource: info?.source,
     categoryId: template.categoryId,
     date,
     note: sameAsCategory ? '' : template.name,

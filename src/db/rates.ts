@@ -24,6 +24,7 @@ function loadFromCbr(date: string, fetchImpl?: FetchLike): Promise<ParsedRates |
   if (!pending) {
     pending = fetchCbrRates(date, fetchImpl).then(async (parsed) => {
       if (parsed) await saveRates(parsed);
+      else requested.delete(date);
       return parsed;
     });
     // Ошибку сети не запоминаем — в следующий раз попробуем снова.
@@ -115,8 +116,15 @@ export async function recalcStaleExpenses(opts: { online?: boolean; fetchImpl?: 
   for (const e of stale) {
     const info = await resolveRate(e.currency, e.date, opts);
     if (info?.source !== 'cbr') continue;
-    await db.expenses.update(e.id, { rate: info.rate, rateSource: 'cbr', amountRub: toRub(e.amount, info.rate), updatedAt: Date.now() });
-    fixed++;
+    // Пока шёл сетевой запрос, запись могли изменить или удалить. Ручной курс
+    // приоритетнее фонового обновления. Перечитываем и пишем в одной транзакции.
+    fixed += await db.transaction('rw', db.expenses, async () => {
+      const current = await db.expenses.get(e.id);
+      if (current?.rateSource !== 'stale' || current.date !== e.date || current.currency !== e.currency) return 0;
+      const amountRub = toRub(current.amount, info.rate);
+      if (!Number.isSafeInteger(amountRub)) return 0;
+      return db.expenses.update(e.id, { rate: info.rate, rateSource: 'cbr', amountRub, updatedAt: Date.now() });
+    });
   }
   return fixed;
 }

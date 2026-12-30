@@ -1,11 +1,15 @@
 import { useState } from 'preact/hooks';
 import type { Category, Template } from '../db/db';
 import { addExpenseFromTemplate, allTemplates, deleteExpense, deleteTemplate, expensesBetween, moveTemplate, saveTemplate } from '../db/repo';
-import { evalAmount, formatMoney, minorToInput } from '../lib/money';
+import { evalAmount, formatMoney, minorToInput, RUB } from '../lib/money';
+import { categoryName, language, t } from '../lib/i18n';
+import { currencyName } from '../lib/rates';
 import { addDays } from '../lib/dates';
 import { frequentPairs, type Suggestion } from '../lib/stats';
 import { useLive, useToday } from '../lib/hooks';
 import { CategoryBadge } from './common';
+import { useInputCurrency } from './displayMoney';
+import { CurrencyPicker } from './CurrencyPicker';
 import { showToast } from './toast';
 import { IconBack, IconDown, IconUp } from './icons';
 
@@ -24,24 +28,49 @@ export function useQuickEntries(categories: Map<string, Category>) {
   }, [today, categories]);
 }
 
+/** Шаблон без собственного названия следует за языком стандартной категории. */
+export function templateName(template: Template, category?: Category) {
+  return template.name === category?.name ? categoryName(category) : template.name;
+}
+
+// Когда ждём курс из сети, ещё одно нажатие не должно задвоить трату.
+const pending = new Set<string>();
+
 export async function recordTemplate(template: Template, category: Category, date: string) {
-  const created = await addExpenseFromTemplate(template, category, date);
-  const label = created.note ? `${created.note} · ${category.name}` : category.name;
-  showToast(`${formatMoney(template.amount)} · ${label}`, {
-    action: 'Отменить',
-    onAction: () => void deleteExpense(created.id),
-  });
+  const key = template.id || `${template.categoryId}|${template.currency}|${template.amount}`;
+  if (pending.has(key)) return;
+  pending.add(key);
+  try {
+    const created = await addExpenseFromTemplate(template, category, date);
+    const label = created.note ? `${created.note} · ${categoryName(category)}` : categoryName(category);
+    showToast(`${formatMoney(created.amount, created.currency)} · ${label}`, {
+      action: t('Отменить', 'Undo', 'Annulla'),
+      onAction: () => void deleteExpense(created.id),
+    });
+  } catch (err) {
+    showToast(err instanceof Error ? err.message : t('Не удалось записать трату', 'Could not save expense', 'Impossibile salvare la spesa'));
+  } finally {
+    pending.delete(key);
+  }
 }
 
 export function suggestionAsTemplate(s: Suggestion, category: Category): Template {
-  return { id: '', name: category.name, amount: s.amount, currency: 'RUB', categoryId: s.categoryId, order: 0 };
+  return { id: '', name: category.name, amount: s.amount, currency: s.currency ?? RUB, categoryId: s.categoryId, order: 0 };
 }
 
 // ---------- экран «Шаблоны» в настройках ----------
 
-type FormState = { mode: 'new'; preset?: Pick<Template, 'amount' | 'categoryId' | 'name'> } | { mode: 'edit'; template: Template };
+type FormState = { mode: 'new'; preset?: Template } | { mode: 'edit'; template: Template };
 
-export function Templates({ categories, categoryList, onBack }: { categories: Map<string, Category>; categoryList: Category[]; onBack: () => void }) {
+export function Templates({
+  categories,
+  categoryList,
+  onBack,
+}: {
+  categories: Map<string, Category>;
+  categoryList: Category[];
+  onBack: () => void;
+}) {
   const [form, setForm] = useState<FormState | null>(null);
   const templates = useLive(() => allTemplates(), []);
   const quick = useQuickEntries(categories);
@@ -51,37 +80,49 @@ export function Templates({ categories, categoryList, onBack }: { categories: Ma
     <div class="screen-body">
       <header class="nav-head">
         <button class="link nav-back" onClick={onBack}>
-          <IconBack size={20} /> Настройки
+          <IconBack size={20} /> {t('Настройки', 'Settings', 'Impostazioni')}
         </button>
-        <h1 class="nav-title">Шаблоны</h1>
+        <h1 class="nav-title">{t('Шаблоны', 'Templates', 'Modelli')}</h1>
       </header>
-      <p class="footnote lead">Кнопки на главной: одно нажатие — и трата записана на сегодня.</p>
+      <p class="footnote lead">
+        {t(
+          'Нажми на шаблон на главной, чтобы записать трату за сегодня.',
+          'Tap a template on Home to record an expense for today.',
+          'Tocca un modello nella schermata iniziale per aggiungere una spesa di oggi.',
+        )}
+      </p>
 
       {templates.length > 0 && (
         <div class="card">
-          {templates.map((t, i) => {
-            const c = categories.get(t.categoryId);
+          {templates.map((template, i) => {
+            const c = categories.get(template.categoryId);
+            const name = templateName(template, c);
             return (
-              <div class="row" key={t.id}>
-                <button class="row-tap" onClick={() => setForm({ mode: 'edit', template: t })}>
+              <div class="row" key={template.id}>
+                <button class="row-tap" onClick={() => setForm({ mode: 'edit', template })}>
                   <CategoryBadge category={c} size={32} />
                   <span class="row-main">
-                    <span class="row-title">{t.name}</span>
+                    <span class="row-title">{name}</span>
                     <span class="row-sub">
-                      {c?.name ?? 'Без категории'}
-                      {c?.archived ? ' · категория в архиве' : ''}
+                      {categoryName(c)}
+                      {c?.archived ? t(' · категория в архиве', ' · archived category', ' · categoria archiviata') : ''}
                     </span>
                   </span>
-                  <span class="row-amount num">{formatMoney(t.amount)}</span>
+                  <span class="row-amount num">{formatMoney(template.amount, template.currency)}</span>
                 </button>
-                <button class="icon-btn" disabled={i === 0} onClick={() => moveTemplate(t.id, -1)} aria-label={`Поднять ${t.name}`}>
+                <button
+                  class="icon-btn"
+                  disabled={i === 0}
+                  onClick={() => moveTemplate(template.id, -1)}
+                  aria-label={`${t('Поднять', 'Move up', 'Sposta su')} ${name}`}
+                >
                   <IconUp size={20} />
                 </button>
                 <button
                   class="icon-btn"
                   disabled={i === templates.length - 1}
-                  onClick={() => moveTemplate(t.id, 1)}
-                  aria-label={`Опустить ${t.name}`}
+                  onClick={() => moveTemplate(template.id, 1)}
+                  aria-label={`${t('Опустить', 'Move down', 'Sposta giù')} ${name}`}
                 >
                   <IconDown size={20} />
                 </button>
@@ -91,31 +132,28 @@ export function Templates({ categories, categoryList, onBack }: { categories: Ma
         </div>
       )}
       <button class="btn btn-plain" onClick={() => setForm({ mode: 'new' })}>
-        + Новый шаблон
+        + {t('Новый шаблон', 'New template', 'Nuovo modello')}
       </button>
 
       {quick && quick.suggestions.length > 0 && (
         <section class="group">
           <h3 class="group-head">
-            <span>Часто повторяются</span>
+            <span>{t('Часто повторяются', 'Frequent expenses', 'Spese frequenti')}</span>
           </h3>
           <div class="card">
             {quick.suggestions.map((s) => {
               const c = categories.get(s.categoryId)!;
               return (
-                <div class="row" key={`${s.categoryId}|${s.amount}`}>
+                <div class="row" key={`${s.categoryId}|${s.amount}|${s.currency}`}>
                   <CategoryBadge category={c} size={32} />
                   <span class="row-main">
                     <span class="row-title">
-                      {c.name} · <span class="num">{formatMoney(s.amount)}</span>
+                      {categoryName(c)} · <span class="num">{formatMoney(s.amount, s.currency)}</span>
                     </span>
-                    <span class="row-sub">записано {s.count} раз за 3 месяца</span>
+                    <span class="row-sub">{t(`${s.count} раз за 3 месяца`, `${s.count} times in 3 months`, `${s.count} volte in 3 mesi`)}</span>
                   </span>
-                  <button
-                    class="link strong"
-                    onClick={() => setForm({ mode: 'new', preset: { amount: s.amount, categoryId: s.categoryId, name: c.name } })}
-                  >
-                    Добавить
+                  <button class="link strong" onClick={() => setForm({ mode: 'new', preset: suggestionAsTemplate(s, c) })}>
+                    {t('Добавить', 'Add', 'Aggiungi')}
                   </button>
                 </div>
               );
@@ -131,19 +169,28 @@ export function Templates({ categories, categoryList, onBack }: { categories: Ma
 
 export function TemplateForm({ state, categoryList, onClose }: { state: FormState; categoryList: Category[]; onClose: () => void }) {
   const initial = state.mode === 'edit' ? state.template : (state.preset ?? null);
-  const [name, setName] = useState(initial?.name ?? '');
-  const [amountText, setAmountText] = useState(initial ? minorToInput(initial.amount) : '');
+  const inputCurrency = useInputCurrency();
+  const [currency, setCurrency] = useState(initial?.currency ?? inputCurrency);
+  const [picker, setPicker] = useState(false);
+  const initialCategory = categoryList.find((c) => c.id === initial?.categoryId);
+  const [name, setName] = useState(initial ? templateName(initial, initialCategory) : '');
+  const [amountText, setAmountText] = useState(initial ? minorToInput(initial.amount).replace(',', language() === 'en' ? '.' : ',') : '');
   const [categoryId, setCategoryId] = useState(initial?.categoryId ?? '');
   const [error, setError] = useState<string | null>(null);
   const editingId = state.mode === 'edit' ? state.template.id : undefined;
+  const title = editingId ? t('Шаблон', 'Template', 'Modello') : t('Новый шаблон', 'New template', 'Nuovo modello');
   const visible = categoryList.filter((c) => !c.archived || c.id === categoryId);
 
   const save = async () => {
     const amount = evalAmount(amountText.replace(/\s/g, ''));
     const category = categoryList.find((c) => c.id === categoryId);
-    if (amount === null || amount <= 0) return setError('Введи сумму больше нуля');
-    if (!category) return setError('Выбери категорию');
-    await saveTemplate({ id: editingId, name: name.trim() || category.name, amount, categoryId });
+    if (amount === null || amount <= 0 || !Number.isSafeInteger(amount)) {
+      return setError(t('Введи сумму больше нуля', 'Enter an amount greater than zero', 'Inserisci un importo maggiore di zero'));
+    }
+    if (!category) return setError(t('Выбери категорию', 'Choose a category', 'Scegli una categoria'));
+    const clean = name.trim();
+    const autoName = initial && initial.name === initialCategory?.name && clean === categoryName(initialCategory);
+    await saveTemplate({ id: editingId, name: autoName || !clean ? category.name : clean, amount, categoryId, currency });
     onClose();
   };
 
@@ -151,33 +198,35 @@ export function TemplateForm({ state, categoryList, onClose }: { state: FormStat
     if (!editingId) return;
     await deleteTemplate(editingId);
     onClose();
-    showToast('Шаблон удалён');
+    showToast(t('Шаблон удалён', 'Template deleted', 'Modello eliminato'));
   };
 
   return (
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={editingId ? 'Шаблон' : 'Новый шаблон'}>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
       <header class="sheet-head">
         <button class="link" onClick={onClose}>
-          Отмена
+          {t('Отмена', 'Cancel', 'Annulla')}
         </button>
-        <span class="sheet-title">{editingId ? 'Шаблон' : 'Новый шаблон'}</span>
+        <span class="sheet-title">{title}</span>
         <button class="link strong" onClick={save}>
-          Готово
+          {t('Готово', 'Done', 'Fine')}
         </button>
       </header>
       <div class="form">
         <label class="field">
-          <span>Название</span>
+          <span>{t('Название', 'Name', 'Nome')}</span>
           <input
             type="text"
             value={name}
             maxLength={24}
-            placeholder="Например, Кофе"
+            placeholder={t('Например, Кофе', 'e.g. Coffee', 'Ad esempio, Caffè')}
             onInput={(e) => setName((e.target as HTMLInputElement).value)}
           />
         </label>
         <label class="field">
-          <span>Сумма, ₽</span>
+          <span>
+            {t('Сумма', 'Amount', 'Importo')} · {currency}
+          </span>
           <input
             type="text"
             inputMode="decimal"
@@ -190,7 +239,14 @@ export function TemplateForm({ state, categoryList, onClose }: { state: FormStat
           />
         </label>
         <div class="field">
-          <span>Категория</span>
+          <span>{t('Валюта', 'Currency', 'Valuta')}</span>
+          <button class="row card" onClick={() => setPicker(true)}>
+            <span class="row-main row-title">{currencyName(currency)}</span>
+            <span class="row-value">{currency} ›</span>
+          </button>
+        </div>
+        <div class="field">
+          <span>{t('Категория', 'Category', 'Categoria')}</span>
           <div class="cat-grid cat-grid-static">
             {visible.map((c) => (
               <button
@@ -202,7 +258,7 @@ export function TemplateForm({ state, categoryList, onClose }: { state: FormStat
                 }}
               >
                 <CategoryBadge category={c} />
-                <span class="cat-name">{c.name}</span>
+                <span class="cat-name">{categoryName(c)}</span>
               </button>
             ))}
           </div>
@@ -214,10 +270,11 @@ export function TemplateForm({ state, categoryList, onClose }: { state: FormStat
         )}
         {editingId && (
           <button class="btn btn-danger-plain" onClick={remove}>
-            Удалить шаблон
+            {t('Удалить шаблон', 'Delete template', 'Elimina modello')}
           </button>
         )}
       </div>
+      {picker && <CurrencyPicker value={currency} onPick={setCurrency} onClose={() => setPicker(false)} />}
     </div>
   );
 }

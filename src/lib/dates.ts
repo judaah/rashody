@@ -1,3 +1,5 @@
+import { language, locale, t } from './i18n';
+
 // Даты трат храним строкой 'YYYY-MM-DD' в местном времени — так сортировка и
 // выборка по месяцу работают простым сравнением строк.
 
@@ -50,24 +52,35 @@ export function daysInMonth(ym: string): number {
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-const monthFmt = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function dateFmt(options: Intl.DateTimeFormatOptions) {
+  const key = locale() + JSON.stringify(options);
+  let fmt = formatters.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale(), options);
+    formatters.set(key, fmt);
+  }
+  return fmt;
+}
 
 /** '2026-10' → 'Октябрь 2026' (год опускается для текущего года, если передан). */
 export function formatMonth(ym: string, currentYm?: string): string {
   const [y, m] = ym.split('-').map(Number);
-  const name = capitalize(monthFmt.format(new Date(y, m - 1, 1)));
+  const name = capitalize(dateFmt({ month: 'long' }).format(new Date(y, m - 1, 1)));
   if (currentYm && currentYm.slice(0, 4) === ym.slice(0, 4)) return name;
   return `${name} ${y}`;
 }
 
-const dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
-const dayFmtYear = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
-
 /** «Сегодня», «Вчера», «пн, 24 октября», для прошлых лет — с годом. */
 export function formatDay(iso: string, todayIso: string = today()): string {
-  if (iso === todayIso) return 'Сегодня';
-  if (iso === addDays(todayIso, -1)) return 'Вчера';
-  const fmt = iso.slice(0, 4) === todayIso.slice(0, 4) ? dayFmt : dayFmtYear;
+  if (iso === todayIso) return t('Сегодня', 'Today', 'Oggi');
+  if (iso === addDays(todayIso, -1)) return t('Вчера', 'Yesterday', 'Ieri');
+  const fmt = dateFmt({
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    year: iso.slice(0, 4) === todayIso.slice(0, 4) ? undefined : 'numeric',
+  });
   return capitalize(fmt.format(parseISODate(iso)).replace(/\s?г\.$/, ''));
 }
 
@@ -79,15 +92,20 @@ const MONTH_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн',
 const monthIndex = (ym: string) => Number(ym.slice(5, 7)) - 1;
 
 /** '2026-09' → 'сентябре' (для «в сентябре») */
-export const monthPrepositional = (ym: string) => MONTH_PREP[monthIndex(ym)];
+export const monthPrepositional = (ym: string) =>
+  language() === 'ru' ? MONTH_PREP[monthIndex(ym)] : dateFmt({ month: 'long' }).format(parseISODate(ym + '-01'));
 /** '2026-09' → 'сентября' (для «за те же дни сентября») */
-export const monthGenitive = (ym: string) => MONTH_GEN[monthIndex(ym)];
+export const monthGenitive = (ym: string) =>
+  language() === 'ru' ? MONTH_GEN[monthIndex(ym)] : dateFmt({ month: 'long' }).format(parseISODate(ym + '-01'));
 /** '2026-09' → 'сен' */
-export const monthShort = (ym: string) => MONTH_SHORT[monthIndex(ym)];
-
-const shortFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long' });
+export const monthShort = (ym: string) =>
+  language() === 'ru'
+    ? MONTH_SHORT[monthIndex(ym)]
+    : dateFmt({ month: 'short' })
+        .format(parseISODate(ym + '-01'))
+        .slice(0, 3);
 
 /** '2026-10-24' → '24 октября' */
 export function formatShortDate(iso: string): string {
-  return shortFmt.format(parseISODate(iso));
+  return dateFmt({ day: 'numeric', month: 'long' }).format(parseISODate(iso));
 }

@@ -1,3 +1,4 @@
+import { t, expenseCount } from '../lib/i18n';
 import { db } from '../db/db';
 import { allCategories, setSetting, SETTING_LAST_BACKUP } from '../db/repo';
 import { backupFileName, expensesToCsv, exportBackup } from '../lib/backup';
@@ -37,7 +38,10 @@ async function deliver(file: File, onSaved: () => void | Promise<void>): Promise
     if (name === 'AbortError') return; // закрыл меню «Поделиться»
     if (name === 'NotAllowedError') {
       // Safari не дал открыть меню после долгой подготовки файла — просим ещё одно нажатие.
-      showToast('Файл готов', { action: 'Сохранить', onAction: () => void deliver(file, onSaved) });
+      showToast(t('Файл готов', 'File ready', 'File pronto'), {
+        action: t('Сохранить', 'Save', 'Salva'),
+        onAction: () => void deliver(file, onSaved),
+      });
       return;
     }
     throw err;
@@ -49,12 +53,20 @@ export async function saveBackupFile(): Promise<void> {
   const file = new File([JSON.stringify(backup)], backupFileName(), { type: 'application/json' });
   await deliver(file, async () => {
     await setSetting(SETTING_LAST_BACKUP, Date.now());
-    showToast('Бэкап сохранён');
+    showToast(t('Бэкап сохранён', 'Backup saved', 'Backup salvato'));
   });
 }
 
 export async function saveCsvFile(): Promise<void> {
   const [expenses, categories] = await Promise.all([db.expenses.toArray(), allCategories()]);
   const file = new File([expensesToCsv(expenses, categories)], `rashody-${today()}.csv`, { type: 'text/csv' });
-  await deliver(file, () => showToast(`Выгружено трат: ${expenses.length}`));
+  await deliver(file, () =>
+    showToast(
+      t(
+        `Выгружено трат: ${expenses.length}`,
+        `Exported ${expenseCount(expenses.length)}`,
+        `Esportazione completata · ${expenseCount(expenses.length)}`,
+      ),
+    ),
+  );
 }

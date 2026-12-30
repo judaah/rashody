@@ -1,5 +1,6 @@
 import type { Category, Expense } from '../db/db';
 import { formatMoney } from '../lib/money';
+import { categoryName, t } from '../lib/i18n';
 import { formatDay } from '../lib/dates';
 import { useMoney } from './displayMoney';
 
@@ -31,18 +32,18 @@ export function ExpenseRow({
       <span class="badge-wrap">
         <CategoryBadge category={category} size={40} />
         {ownerMark && (
-          <span class="owner-mark" aria-label={`трата партнёра`}>
+          <span class="owner-mark" aria-label={t('Трата партнёра', 'Partner’s expense', 'Spesa del partner')}>
             {ownerMark}
           </span>
         )}
       </span>
       <span class="row-main">
-        <span class="row-title">{category?.name ?? 'Без категории'}</span>
+        <span class="row-title">{categoryName(category)}</span>
         {expense.note && <span class="row-sub">{expense.note}</span>}
       </span>
-      <span class={`row-amount ${expense.amountRub < 0 ? 'is-refund' : ''}`}>
-        {formatMoney(expense.amount, expense.currency)}
-        {expense.currency !== money.code && <span class="row-sub">{money.fmt(expense.amountRub)}</span>}
+      <span class={`row-amount ${expense.amount < 0 ? 'is-refund' : ''}`}>
+        {money.fmtDisplay(money.amount(expense))}
+        {expense.currency !== money.code && <span class="row-sub">{formatMoney(expense.amount, expense.currency)}</span>}
       </span>
     </button>
   );
@@ -72,7 +73,7 @@ export function DayGroups<T extends Expense & { owner?: 'me' | 'partner' }>({
       groups.push(g);
     }
     g.items.push(e);
-    g.total += e.amountRub;
+    g.total += money.amount(e);
   }
   return (
     <>
@@ -80,7 +81,7 @@ export function DayGroups<T extends Expense & { owner?: 'me' | 'partner' }>({
         <section class="group" key={g.date}>
           <h3 class="group-head">
             <span>{formatDay(g.date, today)}</span>
-            <span class="num">{money.fmt(g.total)}</span>
+            <span class="num">{money.fmtDisplay(g.total)}</span>
           </h3>
           <div class="card">
             {g.items.map((e) => (

@@ -1,9 +1,10 @@
+import { t } from '../lib/i18n';
 // Обмен тратами с партнёром через посредника. Каждый телефон — единственный автор своих трат:
 // отправляем свой снимок целиком, забираем снимок партнёра целиком. Слияний и конфликтов нет.
 
 import { db as defaultDb, RashodyDB, SETTING_PAIRING, SETTING_PARTNER, SETTING_PUSH_HASH } from './db';
 import { authToken, decryptJson, encryptJson, newDeviceId, newPair, pairCode, parsePairCode, sha256, type PairSecret } from '../lib/pairing';
-import { buildSnapshot, readSnapshot } from '../lib/snapshot';
+import { buildSnapshot, readSnapshot, SnapshotFormatError } from '../lib/snapshot';
 
 export const SETTING_MY_NAME = 'myName';
 
@@ -64,8 +65,18 @@ export async function setMyName(name: string, d: RashodyDB = defaultDb): Promise
 }
 
 function check(res: RelayResponse): void {
-  if (res.status === 403) throw new SyncError('Посредник не узнал пару — отключитесь и подключитесь заново');
-  if (res.status >= 400) throw new SyncError(`Посредник ответил ошибкой ${res.status}`);
+  if (res.status === 403)
+    throw new SyncError(
+      t(
+        'Посредник не узнал пару — отключитесь и подключитесь заново',
+        'The server didn’t recognize the pairing. Disconnect and pair again.',
+        'Il server non ha riconosciuto la coppia. Scollegati e ripeti l’abbinamento.',
+      ),
+    );
+  if (res.status >= 400)
+    throw new SyncError(
+      t(`Посредник ответил ошибкой ${res.status}`, `Sync server error ${res.status}`, `Errore del server di sincronizzazione ${res.status}`),
+    );
 }
 
 async function clearPartner(d: RashodyDB): Promise<void> {
@@ -109,9 +120,9 @@ async function exchange(transport: Transport, d: RashodyDB): Promise<SyncState> 
   const partner = await getPartner(d);
   const res = await transport({ ...base, op: 'pull', known: partner ? { [partner.device]: partner.etag } : {} });
   check(res);
-  const devices = ((res.body.devices ?? []) as Array<{ device: string; etag: string; updatedAt: number; data?: string; unchanged?: boolean }>).sort(
-    (a, b) => b.updatedAt - a.updatedAt,
-  );
+  const devices = (
+    (res.body.devices ?? []) as Array<{ device: string; etag: string; updatedAt: number; data?: string; unchanged?: boolean }>
+  ).sort((a, b) => b.updatedAt - a.updatedAt);
   const latest = devices[0];
   if (!latest) {
     // партнёр отключился (или ещё не подключался) — его траты у нас больше не показываем
@@ -128,14 +139,27 @@ async function exchange(transport: Transport, d: RashodyDB): Promise<SyncState> 
     });
     return saved ? { status: 'ok', partner: info } : { status: 'off', partner: null };
   }
-  if (!latest.data) throw new SyncError('Посредник не прислал траты партнёра');
+  if (!latest.data)
+    throw new SyncError(
+      t(
+        'Посредник не прислал траты партнёра',
+        'The server didn’t return your partner’s expenses.',
+        'Il server non ha restituito le spese del partner.',
+      ),
+    );
 
   let snap;
   try {
     snap = readSnapshot(await decryptJson(latest.data, pairing));
   } catch (err) {
-    if (err instanceof Error && err.message.includes('формате')) throw new SyncError(err.message);
-    throw new SyncError('Не получилось расшифровать траты партнёра — подключитесь заново');
+    if (err instanceof SnapshotFormatError) throw new SyncError(err.message);
+    throw new SyncError(
+      t(
+        'Не получилось расшифровать траты партнёра — подключитесь заново',
+        'Couldn’t decrypt your partner’s expenses. Pair again.',
+        'Impossibile decifrare le spese del partner. Ripeti l’abbinamento.',
+      ),
+    );
   }
   const info: PartnerInfo = { device: latest.device, name: snap.name, etag: latest.etag, updatedAt: latest.updatedAt, syncedAt: now };
   const saved = await d.transaction('rw', [d.partnerExpenses, d.partnerCategories, d.settings], async () => {
@@ -166,7 +190,14 @@ export async function startPairing(transport: Transport, d: RashodyDB = defaultD
 /** Подключиться к партнёру по коду из его QR. */
 export async function joinPairing(code: string, transport: Transport, d: RashodyDB = defaultDb): Promise<SyncState> {
   const secret = parsePairCode(code);
-  if (!secret) throw new SyncError('Это не код пары. Попроси партнёра открыть «Настройки → Партнёр» и показать QR ещё раз.');
+  if (!secret)
+    throw new SyncError(
+      t(
+        'Это не код пары. Попроси партнёра открыть «Настройки → Партнёр» и показать QR ещё раз.',
+        'Invalid pairing code. Ask your partner to show the QR code in Settings → Partner.',
+        'Codice non valido. Chiedi al partner di mostrarti il codice QR in Impostazioni → Partner.',
+      ),
+    );
   const existing = await getPairing(d);
   if (existing && existing.pairId !== secret.pairId) await leavePairing(transport, d);
   const pairing: Pairing = {

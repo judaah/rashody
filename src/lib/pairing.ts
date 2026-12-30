@@ -1,3 +1,4 @@
+import { t } from './i18n';
 // Пара «я + партнёр»: общий секрет, шифрование снимков и токен для посредника.
 //
 // Код пары (он же содержимое QR): rsh1.<номер пары>.<ключ> — 128 и 256 случайных бит.
@@ -118,7 +119,8 @@ export async function encryptJson(value: unknown, p: PairSecret): Promise<string
 /** Бросает ошибку, если шифр испорчен, подменён или от другой пары. */
 export async function decryptJson<T>(text: string, p: PairSecret): Promise<T> {
   const [version, iv, data] = text.split('.');
-  if (version !== 'v1' || !iv || !data) throw new Error('Неизвестный формат снимка');
+  if (version !== 'v1' || !iv || !data)
+    throw new Error(t('Неизвестный формат снимка', 'Unknown snapshot format', 'Formato dei dati sconosciuto'));
   const plain = await crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: fromB64url(iv) as BufferSource, additionalData: enc.encode(p.pairId) },
     await encryptionKey(p.key),

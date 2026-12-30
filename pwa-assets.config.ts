@@ -9,5 +9,5 @@ export default defineConfig({
     maskable: { ...minimal2023Preset.maskable, padding: 0 },
     apple: { ...minimal2023Preset.apple, padding: 0 },
   },
-  images: ['public/icon.svg'],
+  images: ['art/wallet.png'],
 });

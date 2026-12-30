@@ -3,6 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { App } from './ui/App';
 import { isStandalone, JoinLanding } from './ui/JoinLanding';
 import { codeFromHash, pairCode } from './lib/pairing';
+import { language, t, watchLanguage } from './lib/i18n';
 import './styles.css';
 
 // Просим iOS не вычищать IndexedDB при нехватке места.
@@ -22,6 +23,13 @@ function takeInvite(): string | null {
 const firstInvite = takeInvite();
 
 function Root() {
+  const [lang, setLang] = useState(language);
+  useEffect(() => watchLanguage(setLang), []);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    document.title = t('Расходы', 'Expenses', 'Spese');
+    document.querySelector('meta[name=apple-mobile-web-app-title]')?.setAttribute('content', document.title);
+  }, [lang]);
   const [invite, setInvite] = useState(firstInvite);
   // В Safari — страница с подсказкой «скопируй код и вставь в приложении»;
   // в приложении с домашнего экрана (или если решили остаться в браузере) — сразу экран «Партнёр» с этим кодом.

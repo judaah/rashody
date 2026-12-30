@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { Category } from '../db/db';
 import { addCategory, moveCategory, updateCategory } from '../db/repo';
 import { CATEGORY_COLORS } from '../db/seed';
+import { categoryName, locale, t } from '../lib/i18n';
 import { CategoryBadge } from './common';
 import { showToast } from './toast';
 import { IconBack, IconDown, IconUp } from './icons';
@@ -10,7 +11,7 @@ import { IconBack, IconDown, IconUp } from './icons';
 function graphemes(s: string): string[] {
   const trimmed = s.trim();
   if ('Segmenter' in Intl) {
-    return Array.from(new Intl.Segmenter('ru', { granularity: 'grapheme' }).segment(trimmed), (x) => x.segment);
+    return Array.from(new Intl.Segmenter(locale(), { granularity: 'grapheme' }).segment(trimmed), (x) => x.segment);
   }
   return Array.from(trimmed);
 }
@@ -30,9 +31,9 @@ export function Categories({ categories, onBack }: { categories: Category[]; onB
     <div class="screen-body">
       <header class="nav-head">
         <button class="link nav-back" onClick={onBack}>
-          <IconBack size={20} /> Настройки
+          <IconBack size={20} /> {t('Настройки', 'Settings', 'Impostazioni')}
         </button>
-        <h1 class="nav-title">Категории</h1>
+        <h1 class="nav-title">{t('Категории', 'Categories', 'Categorie')}</h1>
       </header>
 
       <div class="card">
@@ -40,16 +41,21 @@ export function Categories({ categories, onBack }: { categories: Category[]; onB
           <div class="row" key={c.id}>
             <button class="row-tap" onClick={() => setForm({ mode: 'edit', category: c })}>
               <CategoryBadge category={c} size={32} />
-              <span class="row-title">{c.name}</span>
+              <span class="row-title">{categoryName(c)}</span>
             </button>
-            <button class="icon-btn" disabled={i === 0} onClick={() => moveCategory(c.id, -1)} aria-label={`Поднять ${c.name}`}>
+            <button
+              class="icon-btn"
+              disabled={i === 0}
+              onClick={() => moveCategory(c.id, -1)}
+              aria-label={`${t('Поднять', 'Move up', 'Sposta su')} ${categoryName(c)}`}
+            >
               <IconUp size={20} />
             </button>
             <button
               class="icon-btn"
               disabled={i === active.length - 1}
               onClick={() => moveCategory(c.id, 1)}
-              aria-label={`Опустить ${c.name}`}
+              aria-label={`${t('Опустить', 'Move down', 'Sposta giù')} ${categoryName(c)}`}
             >
               <IconDown size={20} />
             </button>
@@ -57,20 +63,26 @@ export function Categories({ categories, onBack }: { categories: Category[]; onB
         ))}
       </div>
       <button class="btn btn-plain" onClick={() => setForm({ mode: 'new' })}>
-        + Новая категория
+        + {t('Новая категория', 'New category', 'Nuova categoria')}
       </button>
 
       {archived.length > 0 && (
         <section class="group">
           <h3 class="group-head">
-            <span>В архиве</span>
+            <span>{t('В архиве', 'Archived', 'Archiviate')}</span>
           </h3>
-          <p class="footnote">Старые траты в них сохраняются, но при вводе этих категорий нет.</p>
+          <p class="footnote">
+            {t(
+              'Эти категории скрыты при вводе. Старые траты сохраняются.',
+              'These categories are hidden for new expenses. Past expenses are kept.',
+              'Queste categorie sono nascoste per le nuove spese. Le spese precedenti restano in memoria.',
+            )}
+          </p>
           <div class="card">
             {archived.map((c) => (
               <div class="row" key={c.id}>
                 <CategoryBadge category={c} size={32} />
-                <span class="row-main row-title">{c.name}</span>
+                <span class="row-main row-title">{categoryName(c)}</span>
                 <button
                   class="link"
                   onClick={async () => {
@@ -78,7 +90,7 @@ export function Categories({ categories, onBack }: { categories: Category[]; onB
                     await updateCategory(c.id, { archived: false, order: maxOrder + 1 });
                   }}
                 >
-                  Вернуть
+                  {t('Вернуть', 'Restore', 'Ripristina')}
                 </button>
               </div>
             ))}
@@ -93,16 +105,22 @@ export function Categories({ categories, onBack }: { categories: Category[]; onB
 
 function CategoryForm({ state, activeCount, onClose }: { state: FormState; activeCount: number; onClose: () => void }) {
   const initial = state.mode === 'edit' ? state.category : null;
-  const [name, setName] = useState(initial?.name ?? '');
+  const title = initial ? t('Категория', 'Category', 'Categoria') : t('Новая категория', 'New category', 'Nuova categoria');
+  const [name, setName] = useState(initial ? categoryName(initial) : '');
   const [emoji, setEmoji] = useState(initial?.emoji ?? '');
   const [color, setColor] = useState(initial?.color ?? CATEGORY_COLORS[0]);
 
   const save = async () => {
     const cleanName = name.trim();
     const cleanEmoji = firstGrapheme(emoji) || '🏷️';
-    if (!cleanName) return showToast('Введи название');
+    if (!cleanName) return showToast(t('Введи название', 'Enter a name', 'Inserisci un nome'));
     if (initial) {
-      await updateCategory(initial.id, { name: cleanName, emoji: cleanEmoji, color });
+      // Правка цвета или значка не должна записывать перевод вместо исходного названия.
+      await updateCategory(initial.id, {
+        name: cleanName === categoryName(initial) ? initial.name : cleanName,
+        emoji: cleanEmoji,
+        color,
+      });
     } else {
       await addCategory({ name: cleanName, emoji: cleanEmoji, color });
     }
@@ -111,24 +129,26 @@ function CategoryForm({ state, activeCount, onClose }: { state: FormState; activ
 
   const archive = async () => {
     if (!initial) return;
-    if (activeCount <= 1) return showToast('Должна остаться хотя бы одна категория');
+    if (activeCount <= 1)
+      return showToast(t('Должна остаться хотя бы одна категория', 'Keep at least one category active', 'Mantieni attiva almeno una categoria'));
     await updateCategory(initial.id, { archived: true });
     onClose();
-    showToast(`«${initial.name}» в архиве`, {
-      action: 'Вернуть',
+    const label = categoryName(initial);
+    showToast(t(`«${label}» в архиве`, `Archived “${label}”`, `«${label}» archiviata`), {
+      action: t('Вернуть', 'Undo', 'Annulla'),
       onAction: () => void updateCategory(initial.id, { archived: false }),
     });
   };
 
   return (
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={initial ? 'Категория' : 'Новая категория'}>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
       <header class="sheet-head">
         <button class="link" onClick={onClose}>
-          Отмена
+          {t('Отмена', 'Cancel', 'Annulla')}
         </button>
-        <span class="sheet-title">{initial ? 'Категория' : 'Новая категория'}</span>
+        <span class="sheet-title">{title}</span>
         <button class="link strong" onClick={save}>
-          Готово
+          {t('Готово', 'Done', 'Fine')}
         </button>
       </header>
       <div class="form">
@@ -136,15 +156,15 @@ function CategoryForm({ state, activeCount, onClose }: { state: FormState; activ
           <CategoryBadge category={{ id: '', name, emoji: firstGrapheme(emoji) || '🏷️', color, order: 0, archived: false }} size={64} />
         </div>
         <label class="field">
-          <span>Название</span>
+          <span>{t('Название', 'Name', 'Nome')}</span>
           <input type="text" value={name} maxLength={30} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
         </label>
         <label class="field">
-          <span>Эмодзи</span>
+          <span>{t('Эмодзи', 'Emoji', 'Emoji')}</span>
           <input
             type="text"
             value={emoji}
-            placeholder="Переключи клавиатуру на эмодзи"
+            placeholder={t('Переключи клавиатуру на эмодзи', 'Switch to the emoji keyboard', 'Passa alla tastiera emoji')}
             onInput={(e) => {
               const input = e.target as HTMLInputElement;
               const next = lastGrapheme(input.value);
@@ -154,7 +174,7 @@ function CategoryForm({ state, activeCount, onClose }: { state: FormState; activ
           />
         </label>
         <div class="field">
-          <span>Цвет</span>
+          <span>{t('Цвет', 'Color', 'Colore')}</span>
           <div class="swatches">
             {CATEGORY_COLORS.map((c) => (
               <button
@@ -162,14 +182,15 @@ function CategoryForm({ state, activeCount, onClose }: { state: FormState; activ
                 class={`swatch ${c === color ? 'is-on' : ''}`}
                 style={{ background: c }}
                 onClick={() => setColor(c)}
-                aria-label={`Цвет ${c}`}
+                aria-label={`${t('Цвет', 'Color', 'Colore')} ${c}`}
+                aria-pressed={c === color}
               />
             ))}
           </div>
         </div>
         {initial && (
           <button class="btn btn-danger-plain" onClick={archive}>
-            Убрать в архив
+            {t('Убрать в архив', 'Archive category', 'Archivia categoria')}
           </button>
         )}
       </div>

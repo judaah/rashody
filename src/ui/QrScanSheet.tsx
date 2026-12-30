@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type QrScanner from 'qr-scanner';
 import { IconQr } from './icons';
@@ -9,11 +10,25 @@ function cameraErrorText(err: unknown, photo: string): string {
   const name = err instanceof DOMException ? err.name : '';
   const text = String(err instanceof Error ? err.message : err);
   if (name === 'NotAllowedError' || /permission|denied/i.test(text)) {
-    return `Нет доступа к камере. Разреши его в настройках iPhone (Safari → Камера) или ${photo}.`;
+    return t(
+      `Нет доступа к камере. Разреши его в настройках iPhone (Safari → Камера) или ${photo}.`,
+      `Allow camera access in your iPhone settings (Safari → Camera) or ${photo}.`,
+      `Consenti l’accesso alla fotocamera nelle impostazioni di iPhone (Safari → Fotocamera) o ${photo}.`,
+    );
   }
-  if (!window.isSecureContext) return `Камера работает только на https-адресе. Пока можно ${photo}.`;
-  if (/not found|no camera/i.test(text)) return `Камера не найдена — ${photo}.`;
-  return `Камера не запустилась — ${photo}.`;
+  if (!window.isSecureContext)
+    return t(
+      'Камера работает только на https-адресе. Можно также выбрать фото.',
+      `The camera requires HTTPS. You can also ${photo}.`,
+      `La fotocamera richiede HTTPS. In alternativa, ${photo}.`,
+    );
+  if (/not found|no camera/i.test(text))
+    return t(`Камера не найдена — ${photo}.`, `No camera found. Please ${photo}.`, `Fotocamera non trovata. In alternativa, ${photo}.`);
+  return t(
+    `Камера не запустилась — ${photo}.`,
+    `Couldn’t start the camera. Please ${photo}.`,
+    `Fotocamera non disponibile. In alternativa, ${photo}.`,
+  );
 }
 
 export interface QrScanText {
@@ -67,6 +82,7 @@ export function QrScanSheet<T>({
 
   useEffect(() => {
     let cancelled = false;
+    done.current = false;
     void (async () => {
       try {
         const Scanner = await loadQrScanner();
@@ -87,6 +103,7 @@ export function QrScanSheet<T>({
     })();
     return () => {
       cancelled = true;
+      done.current = true; // не принимать результат фото, если сканер уже закрыт
       scannerRef.current?.destroy();
       scannerRef.current = null;
     };
@@ -103,7 +120,13 @@ export function QrScanSheet<T>({
       const result = await Scanner.scanImage(file, { returnDetailedScanResult: true, alsoTryWithoutScanRegion: true });
       accept(result.data);
     } catch {
-      setMessage('На фото не нашёлся QR-код. Сними ближе, чтобы код был резким и целиком в кадре.');
+      setMessage(
+        t(
+          'На фото не нашёлся QR-код. Сними ближе, чтобы код был резким и целиком в кадре.',
+          'No QR code found. Use a closer photo with the entire code in focus.',
+          'Codice QR non trovato. Scatta una foto più da vicino con tutto il codice a fuoco.',
+        ),
+      );
     } finally {
       setBusy(false);
     }
@@ -113,7 +136,7 @@ export function QrScanSheet<T>({
     <div class="sheet scanner" role="dialog" aria-modal="true" aria-label={text.title}>
       <header class="sheet-head">
         <button class="link" onClick={onClose}>
-          Отмена
+          {t('Отмена', 'Cancel', 'Annulla')}
         </button>
         <span class="sheet-title">{text.title}</span>
         <span class="link-placeholder" />
@@ -122,11 +145,11 @@ export function QrScanSheet<T>({
       <div class={`scanner-view is-${camera}`}>
         <video ref={video} muted playsInline aria-hidden="true" />
         {camera === 'on' && <div class="scanner-frame" aria-hidden="true" />}
-        {camera === 'starting' && <div class="scanner-note">Включаю камеру…</div>}
+        {camera === 'starting' && <div class="scanner-note">{t('Включаю камеру…', 'Starting camera…', 'Avvio della fotocamera…')}</div>}
         {camera === 'off' && (
           <div class="scanner-note">
             <IconQr size={40} />
-            <span>Камера недоступна</span>
+            <span>{t('Камера недоступна', 'Camera unavailable', 'Fotocamera non disponibile')}</span>
           </div>
         )}
       </div>
@@ -136,7 +159,7 @@ export function QrScanSheet<T>({
       </p>
 
       <button class="btn btn-plain" disabled={busy} onClick={() => fileInput.current?.click()}>
-        {busy ? 'Ищу QR на фото…' : text.photoButton}
+        {busy ? t('Ищу QR на фото…', 'Scanning photo…', 'Scansione della foto…') : text.photoButton}
       </button>
       <input ref={fileInput} type="file" accept="image/*" hidden onChange={() => void scanPhoto()} data-testid="qr-photo" />
     </div>

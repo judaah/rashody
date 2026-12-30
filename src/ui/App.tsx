@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { db, type Expense } from '../db/db';
-import { allCategories, getSetting } from '../db/repo';
+import { allCategories } from '../db/repo';
 import { mergeCategories, type OwnedExpense, type Scope } from '../db/scope';
 import { getPairing, getPartner } from '../db/sync';
 import { useLive } from '../lib/hooks';
@@ -10,9 +10,9 @@ import { History } from './History';
 import { Reports } from './Reports';
 import { Settings } from './Settings';
 import { showToast, Toasts } from './toast';
-import { autoRefreshRates, latestRate, recalcStaleExpenses } from '../db/rates';
-import { DisplayCurrencyProvider, RUB_DISPLAY, SETTING_DISPLAY_CURRENCY } from './displayMoney';
-import { plural, RUB } from '../lib/money';
+import { autoRefreshRates, recalcStaleExpenses } from '../db/rates';
+import { currencyPreferences, DisplayCurrencyProvider } from './displayMoney';
+import { expenseCount, t } from '../lib/i18n';
 import { UpdatePrompt } from './UpdatePrompt';
 import { initialOf, PartnerExpenseView, ScopeSwitch } from './partnerUi';
 import { useSyncScheduler } from './syncRunner';
@@ -20,11 +20,11 @@ import { IconChart, IconHome, IconList, IconPlus, IconSettings } from './icons';
 
 type Tab = 'home' | 'history' | 'reports' | 'settings';
 
-const TABS: Array<{ id: Tab; label: string; icon: () => preact.JSX.Element }> = [
-  { id: 'home', label: 'Главная', icon: () => <IconHome /> },
-  { id: 'history', label: 'История', icon: () => <IconList /> },
-  { id: 'reports', label: 'Отчёты', icon: () => <IconChart /> },
-  { id: 'settings', label: 'Настройки', icon: () => <IconSettings /> },
+const tabs = (): Array<{ id: Tab; label: string; icon: () => preact.JSX.Element }> => [
+  { id: 'home', label: t('Главная', 'Home', 'Home'), icon: () => <IconHome /> },
+  { id: 'history', label: t('История', 'History', 'Cronologia'), icon: () => <IconList /> },
+  { id: 'reports', label: t('Отчёты', 'Reports', 'Report'), icon: () => <IconChart /> },
+  { id: 'settings', label: t('Настройки', 'Settings', 'Impostazioni'), icon: () => <IconSettings /> },
 ];
 
 const SCOPE_KEY = 'rashody.scope';
@@ -70,7 +70,17 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
     const tick = () =>
       void autoRefreshRates()
         .then(() => recalcStaleExpenses())
-        .then((n) => n > 0 && showToast(`Пересчитано по курсу ЦБ: ${n} ${plural(n, 'трата', 'траты', 'трат')}`))
+        .then(
+          (n) =>
+            n > 0 &&
+            showToast(
+              t(
+                `По курсу ЦБ пересчитано: ${expenseCount(n)}`,
+                `Updated exchange rates for ${expenseCount(n)}`,
+                `Cambio aggiornato per ${expenseCount(n)}`,
+              ),
+            ),
+        )
         .catch((err) => console.warn('rates', err));
     const onVisible = () => document.visibilityState === 'visible' && tick();
     tick();
@@ -84,20 +94,14 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
     };
   }, []);
 
-  // Валюта просмотра и её последний курс; без курса — пока показываем в рублях.
-  const display = useLive(async () => {
-    const code = await getSetting<string>(SETTING_DISPLAY_CURRENCY, RUB);
-    if (code === RUB) return RUB_DISPLAY;
-    const rate = await latestRate(code);
-    return rate ? { code, rate: rate.rate, rateDate: rate.date } : RUB_DISPLAY;
-  }, []);
+  const currencies = useLive(currencyPreferences, []);
 
-  if (!categoryList) return null;
+  if (!categoryList || !currencies) return null;
 
   // Переключатель «Я / Партнёр / Вместе» есть, только когда партнёр подключён.
   const hasPartner = !!partner;
   const scope: Scope = hasPartner ? scopeChoice : 'me';
-  const partnerName = partner?.name || 'Партнёр';
+  const partnerName = partner?.name || t('Партнёр', 'Partner', 'Partner');
   const setScope = (s: Scope) => {
     setScopeChoice(s);
     try {
@@ -114,74 +118,79 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
     setTab('history');
   };
 
+  const add = (scan = false) => {
+    if (scope === 'partner') setScope('me');
+    setEditor({ mode: 'add', scan });
+  };
+  const addLabel = t('Добавить трату', 'Add expense', 'Aggiungi spesa');
+
   return (
-    <DisplayCurrencyProvider value={display ?? RUB_DISPLAY}>
-    <div class="app">
-      <main class="screen" ref={scroller}>
-        <UpdatePrompt />
-        {hasPartner && tab !== 'settings' && <ScopeSwitch scope={scope} onChange={setScope} partnerName={partnerName} />}
-        {tab === 'home' && (
-          <Home
-            categories={categories}
-            categoryList={categoryList}
-            onOpen={openExpense}
-            onOpenCategory={(id) => showHistory(id)}
-            onShowHistory={() => showHistory(null)}
-            onScanReceipt={() => setEditor({ mode: 'add', scan: true })}
-            scope={scope}
-            partnerName={partnerName}
-            partnerMark={initialOf(partnerName)}
-          />
-        )}
-        {tab === 'history' && (
-          <History
-            key={historyView.key}
-            categories={categories}
-            categoryList={allCats}
-            initialCategory={historyView.category}
-            initialMonth={historyView.month}
-            onOpen={openExpense}
-            scope={scope}
-            partnerMark={initialOf(partnerName)}
-          />
-        )}
-        {tab === 'reports' && <Reports categories={categories} onOpenCategory={(id, ym) => showHistory(id, ym)} scope={scope} />}
-        {tab === 'settings' && (
-          <Settings categoryList={categoryList} categories={categories} onShowHistory={() => showHistory(null)} inviteCode={inviteCode} />
-        )}
-      </main>
+    <DisplayCurrencyProvider value={currencies}>
+      <div class="app">
+        <main class="screen" ref={scroller}>
+          <UpdatePrompt />
+          {hasPartner && tab !== 'settings' && <ScopeSwitch scope={scope} onChange={setScope} partnerName={partnerName} />}
+          {tab === 'home' && (
+            <Home
+              key={scope}
+              categories={categories}
+              categoryList={categoryList}
+              onOpen={openExpense}
+              onOpenCategory={(id) => showHistory(id)}
+              onShowHistory={() => showHistory(null)}
+              onScanReceipt={() => add(true)}
+              onAdd={() => add()}
+              scope={scope}
+              partnerName={partnerName}
+              partnerMark={initialOf(partnerName)}
+            />
+          )}
+          {tab === 'history' && (
+            <History
+              key={historyView.key}
+              categories={categories}
+              categoryList={allCats}
+              initialCategory={historyView.category}
+              initialMonth={historyView.month}
+              onOpen={openExpense}
+              scope={scope}
+              partnerMark={initialOf(partnerName)}
+            />
+          )}
+          {tab === 'reports' && <Reports categories={categories} onOpenCategory={(id, ym) => showHistory(id, ym)} scope={scope} />}
+          {tab === 'settings' && (
+            <Settings categoryList={categoryList} categories={categories} onShowHistory={() => showHistory(null)} inviteCode={inviteCode} />
+          )}
+        </main>
 
-      {tab !== 'settings' && (
-        <button class="fab" onClick={() => setEditor({ mode: 'add' })} aria-label="Добавить трату">
-          <IconPlus size={30} />
-        </button>
-      )}
-
-      <nav class="tabbar">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            class={`tab ${tab === t.id ? 'is-on' : ''}`}
-            aria-current={tab === t.id ? 'page' : undefined}
-            onClick={() => (t.id === 'history' ? showHistory(null) : setTab(t.id))}
-          >
-            {t.icon()}
-            <span>{t.label}</span>
+        <nav class="tabbar" aria-label={t('Навигация', 'Navigation', 'Navigazione')}>
+          {tabs().map((item) => (
+            <button
+              key={item.id}
+              class={`tab ${tab === item.id ? 'is-on' : ''}`}
+              aria-current={tab === item.id ? 'page' : undefined}
+              onClick={() => (item.id === 'history' ? showHistory(null) : setTab(item.id))}
+            >
+              {item.icon()}
+              <span>{item.label}</span>
+            </button>
+          ))}
+          <button class="fab" onClick={() => add()} aria-label={addLabel}>
+            <IconPlus size={30} />
           </button>
-        ))}
-      </nav>
+        </nav>
 
-      {editor && <ExpenseEditor state={editor} categories={categoryList} onClose={() => setEditor(null)} />}
-      {partnerView && (
-        <PartnerExpenseView
-          expense={partnerView}
-          category={categories.get(partnerView.categoryId)}
-          partnerName={partnerName}
-          onClose={() => setPartnerView(null)}
-        />
-      )}
-      <Toasts />
-    </div>
+        {editor && <ExpenseEditor state={editor} categories={categoryList} onClose={() => setEditor(null)} />}
+        {partnerView && (
+          <PartnerExpenseView
+            expense={partnerView}
+            category={categories.get(partnerView.categoryId)}
+            partnerName={partnerName}
+            onClose={() => setPartnerView(null)}
+          />
+        )}
+        <Toasts />
+      </div>
     </DisplayCurrencyProvider>
   );
 }

@@ -4,11 +4,15 @@ import type { Budget, Category, Expense, Template } from '../db/db';
 import { OTHER_CATEGORY_ID, OTHER_COLOR } from '../db/seed';
 import { addDays, daysBetween, daysInMonth, monthOf, monthRange, shiftMonth } from './dates';
 import { RUB } from './money';
+import { roundMinor } from './rates';
 
-/** Сумма трат по категориям в рублях (копейки). */
-export function sumByCategory(expenses: Expense[]): Map<string, number> {
+type Amount = (expense: Expense) => number;
+const rubMinor: Amount = (e) => e.amountRub;
+
+/** Пересчитываем каждую операцию до сложения, в минорных единицах выбранной валюты. */
+export function sumByCategory(expenses: Expense[], amount: Amount = rubMinor): Map<string, number> {
   const sums = new Map<string, number>();
-  for (const e of expenses) sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + e.amountRub);
+  for (const e of expenses) sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + amount(e));
   return sums;
 }
 
@@ -67,7 +71,7 @@ export function donutSegments(slices: Slice[], gap = 0.8): Segment[] {
   let start = 0;
   return slices.map((s) => {
     const full = s.share * 100;
-    const seg = { id: s.id, color: s.color, length: Math.max(full - gap, 0.4), offset: start };
+    const seg = { id: s.id, color: s.color, length: Math.max(full - gap, full / 2), offset: start };
     start += full;
     return seg;
   });
@@ -80,20 +84,22 @@ export interface Comparison {
   current: [string, string];
   /** Диапазон периода для сравнения [start, end). */
   previous: [string, string];
-  /** true — текущий месяц ещё идёт, сравниваем с тем же числом дней прошлого. */
+  /** true — оба месяца сравниваем за одинаковый неполный период. */
   partial: boolean;
 }
 
 export function comparePeriods(ym: string, todayIso: string): Comparison {
   const prevYm = shiftMonth(ym, -1);
   const [prevStart, prevEnd] = monthRange(prevYm);
-  if (ym !== monthOf(todayIso)) return { current: monthRange(ym), previous: [prevStart, prevEnd], partial: false };
   const day = Number(todayIso.slice(8, 10));
-  const days = Math.min(day, daysInMonth(prevYm));
+  if (ym !== monthOf(todayIso) || day === daysInMonth(ym)) {
+    return { current: monthRange(ym), previous: [prevStart, prevEnd], partial: false };
+  }
+  const partial = day < daysInMonth(prevYm);
   return {
     current: [monthRange(ym)[0], addDays(todayIso, 1)],
-    previous: [prevStart, addDays(prevStart, days)],
-    partial: day < daysInMonth(ym),
+    previous: [prevStart, partial ? addDays(prevStart, day) : prevEnd],
+    partial,
   };
 }
 
@@ -105,12 +111,12 @@ export function percentChange(current: number, previous: number): number | null 
 
 export const inRange = (e: Expense, [start, end]: [string, string]) => e.date >= start && e.date < end;
 
-/** Итоги по месяцам (ym → копейки). */
-export function totalsByMonth(expenses: Expense[]): Map<string, number> {
+/** Итоги по месяцам, включая возвраты и месяцы с нулевым балансом. */
+export function totalsByMonth(expenses: Expense[], amount: Amount = rubMinor): Map<string, number> {
   const totals = new Map<string, number>();
   for (const e of expenses) {
     const ym = monthOf(e.date);
-    totals.set(ym, (totals.get(ym) ?? 0) + e.amountRub);
+    totals.set(ym, (totals.get(ym) ?? 0) + amount(e));
   }
   return totals;
 }
@@ -118,6 +124,26 @@ export function totalsByMonth(expenses: Expense[]): Map<string, number> {
 /** Последние n месяцев, заканчивая ym включительно, от старых к новым. */
 export function monthsEndingAt(ym: string, n: number): string[] {
   return Array.from({ length: n }, (_, i) => shiftMonth(ym, i - n + 1));
+}
+
+/** Координаты считаются снизу в процентах. Возвраты ниже нулевой линии. */
+export function monthlyChart(months: string[], totals: Map<string, number>, currentYm: string) {
+  const values = months.map((m) => totals.get(m) ?? 0);
+  const min = Math.min(0, ...values);
+  const range = Math.max(0, ...values) - min || 1;
+  const percent = (value: number) => (value / range) * 100;
+  // Только завершённые месяцы с операциями, даже если возвраты покрыли все траты.
+  const complete = values.filter((_, i) => months[i] !== currentYm && totals.has(months[i]));
+  return {
+    zero: percent(-min),
+    columns: months.map((month, i) => ({
+      month,
+      value: values[i],
+      height: percent(Math.abs(values[i])),
+      bottom: percent(Math.min(0, values[i]) - min),
+    })),
+    average: complete.length ? roundMinor(complete.reduce((sum, value) => sum + value, 0) / complete.length) : null,
+  };
 }
 
 // ---------- бюджеты ----------
@@ -134,7 +160,8 @@ export interface BudgetState {
 }
 
 export function budgetState(spent: number, limit: number): BudgetState {
-  const ratio = limit > 0 ? spent / limit : 0;
+  // При пересчёте очень маленький лимит может округлиться до нуля.
+  const ratio = limit > 0 ? spent / limit : spent > 0 ? 1 : 0;
   const level: BudgetLevel = spent > limit ? 'over' : ratio >= BUDGET_WARN_RATIO ? 'warn' : 'ok';
   return { limit, spent, left: limit - spent, ratio, level };
 }
@@ -153,12 +180,12 @@ export function budgetTotal(budgets: Budget[], sums: Map<string, number>): Budge
 }
 
 /** Сколько можно тратить в день до конца месяца, считая сегодняшний день. */
-export function dailyAllowance(left: number, todayIso: string): number {
+export function dailyAllowance(left: number, todayIso: string, step: 1 | 100 = 100): number {
   if (left <= 0) return 0;
   const ym = monthOf(todayIso);
   const lastDay = `${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`;
   const daysLeft = daysBetween(todayIso, lastDay) + 1;
-  return Math.floor(left / daysLeft / 100) * 100; // до рубля, вниз — чтобы не обещать лишнего
+  return Math.floor(left / daysLeft / step) * step; // округляем вниз, чтобы не обещать лишнего
 }
 
 // ---------- подсказки шаблонов ----------
@@ -166,11 +193,13 @@ export function dailyAllowance(left: number, todayIso: string): number {
 export interface Suggestion {
   categoryId: string;
   amount: number;
+  /** Отсутствие валюты у старых подсказок означает RUB. */
+  currency?: string;
   count: number;
 }
 
 /**
- * Частые пары «категория + сумма» в рублях, которых ещё нет среди шаблонов.
+ * Частые пары «категория + сумма в исходной валюте», которых ещё нет среди шаблонов.
  * Берутся траты, введённые руками (импорт и чеки — не привычки).
  */
 export function frequentPairs(
@@ -179,22 +208,29 @@ export function frequentPairs(
   categories: Map<string, Category>,
   { minCount = 3, limit = 3 } = {},
 ): Suggestion[] {
-  const existing = new Set(templates.map((t) => `${t.categoryId}|${t.amount}`));
+  const keyOf = (item: Expense | Template) => `${item.categoryId}|${item.currency ?? RUB}|${item.amount}`;
+  const existing = new Set(templates.map(keyOf));
   const pairs = new Map<string, Suggestion & { last: string }>();
   for (const e of expenses) {
-    if (e.currency !== RUB || e.amount <= 0 || e.source !== 'manual') continue;
+    if (e.amount <= 0 || e.source !== 'manual') continue;
     const cat = categories.get(e.categoryId);
     if (!cat || cat.archived) continue;
-    const key = `${e.categoryId}|${e.amount}`;
+    const key = keyOf(e);
     if (existing.has(key)) continue;
-    const p = pairs.get(key) ?? { categoryId: e.categoryId, amount: e.amount, count: 0, last: '' };
+    const p = pairs.get(key) ?? {
+      categoryId: e.categoryId,
+      amount: e.amount,
+      ...(e.currency !== RUB && { currency: e.currency }),
+      count: 0,
+      last: '',
+    };
     p.count += 1;
     if (e.date > p.last) p.last = e.date;
     pairs.set(key, p);
   }
   return [...pairs.values()]
     .filter((p) => p.count >= minCount)
-    .sort((a, b) => b.count - a.count || (a.last < b.last ? 1 : -1))
+    .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last))
     .slice(0, limit)
-    .map(({ categoryId, amount, count }) => ({ categoryId, amount, count }));
+    .map(({ last: _last, ...suggestion }) => suggestion);
 }

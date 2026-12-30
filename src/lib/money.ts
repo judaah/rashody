@@ -1,3 +1,5 @@
+import { locale } from './i18n';
+
 // Деньги везде храним целыми копейками (минорные единицы), без дробных чисел.
 
 export const RUB = 'RUB';
@@ -36,7 +38,7 @@ export function evalAmount(expr: string): number | null {
     seenNumber = true;
     expectNumber = false;
   }
-  return seenNumber ? total : null;
+  return seenNumber && Number.isSafeInteger(total) ? total : null;
 }
 
 export type KeypadKey = '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | '000' | ',' | '+' | '−' | 'back' | 'clear';
@@ -102,13 +104,13 @@ export function plural(n: number, one: string, few: string, many: string): strin
   return form === 'one' ? one : form === 'few' ? few : many;
 }
 
-const compactFmt =new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 });
-
 /** Короткая подпись для графиков: 4530000 → «45,3 тыс. ₽», мелкие суммы — как есть, без копеек. */
 export function formatMoneyCompact(minor: number, currency: string = RUB): string {
-  const whole = Math.round(minor / 100);
+  if (Math.abs(minor) < 100_000) return formatMoney(minor, currency);
+  const whole = Math.sign(minor) * Math.round(Math.abs(minor) / 100);
   if (Math.abs(whole) < 10_000) return formatMoney(whole * 100, currency);
-  const symbol = new Intl.NumberFormat('ru-RU', { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
+  const compactFmt = new Intl.NumberFormat(locale(), { notation: 'compact', maximumFractionDigits: 1 });
+  const symbol = new Intl.NumberFormat(locale(), { style: 'currency', currency, currencyDisplay: 'narrowSymbol' })
     .formatToParts(0)
     .find((p) => p.type === 'currency')?.value;
   return `${compactFmt.format(whole)} ${symbol ?? currency}`;
@@ -119,10 +121,10 @@ const formatters = new Map<string, Intl.NumberFormat>();
 /** 125050 → "1 250,50 ₽", 125000 → "1 250 ₽". */
 export function formatMoney(minor: number, currency: string = RUB): string {
   const fraction = minor % 100 !== 0 ? 2 : 0;
-  const key = `${currency}:${fraction}`;
+  const key = `${locale()}:${currency}:${fraction}`;
   let fmt = formatters.get(key);
   if (!fmt) {
-    fmt = new Intl.NumberFormat('ru-RU', {
+    fmt = new Intl.NumberFormat(locale(), {
       style: 'currency',
       currency,
       currencyDisplay: 'narrowSymbol', // «₸», «$» вместо «KZT», «US$»

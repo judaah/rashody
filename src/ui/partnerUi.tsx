@@ -1,6 +1,8 @@
 import type { Category, Expense } from '../db/db';
 import type { Scope } from '../db/scope';
-import { formatMoney } from '../lib/money';
+import { formatRate } from '../lib/rates';
+import { categoryName, t } from '../lib/i18n';
+import { formatMoney, RUB } from '../lib/money';
 import { formatDay } from '../lib/dates';
 import { useToday } from '../lib/hooks';
 import { CategoryBadge } from './common';
@@ -9,17 +11,17 @@ import { useMoney } from './displayMoney';
 /** Первая буква имени для значка на тратах партнёра. */
 export function initialOf(name: string): string {
   const first = Array.from(name.trim())[0];
-  return first ? first.toUpperCase() : 'П';
+  return first ? first.toUpperCase() : t('П', 'P', 'P');
 }
 
 export function ScopeSwitch({ scope, onChange, partnerName }: { scope: Scope; onChange: (s: Scope) => void; partnerName: string }) {
   const items: Array<[Scope, string]> = [
-    ['me', 'Я'],
+    ['me', t('Я', 'Me', 'Io')],
     ['partner', partnerName],
-    ['together', 'Вместе'],
+    ['together', t('Вместе', 'Together', 'Insieme')],
   ];
   return (
-    <div class="scope-switch" role="group" aria-label="Чьи траты показывать">
+    <div class="scope-switch" role="group" aria-label={t('Чьи траты показывать', 'Whose expenses to show', 'Spese da mostrare')}>
       {items.map(([value, label]) => (
         <button key={value} class={scope === value ? 'is-on' : ''} aria-pressed={scope === value} onClick={() => onChange(value)}>
           {label}
@@ -43,38 +45,66 @@ export function PartnerExpenseView({
 }) {
   const today = useToday();
   const money = useMoney();
+  const title = t('Трата', 'Expense', 'Spesa') + ' · ' + partnerName;
   return (
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={`Трата: ${partnerName}`}>
+    <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
       <header class="sheet-head">
         <span class="link-placeholder" />
-        <span class="sheet-title">Трата · {partnerName}</span>
+        <span class="sheet-title">{title}</span>
         <button class="link strong" onClick={onClose}>
-          Готово
+          {t('Готово', 'Done', 'Fine')}
         </button>
       </header>
       <div class="form partner-view">
         <div class="form-preview">
           <CategoryBadge category={category} size={64} />
-          <div class={`partner-view-amount ${expense.amountRub < 0 ? 'is-refund' : ''}`}>{formatMoney(expense.amount, expense.currency)}</div>
-          {expense.currency !== money.code && <div class="row-sub">{money.fmt(expense.amountRub)}</div>}
+          <div class={`partner-view-amount ${expense.amount < 0 ? 'is-refund' : ''}`}>{formatMoney(expense.amount, expense.currency)}</div>
+          {expense.currency !== money.code && <div class="row-sub">{money.fmtDisplay(money.amount(expense))}</div>}
         </div>
         <div class="card">
           <div class="row">
-            <span class="row-main row-title">Категория</span>
-            <span class="row-value">{category ? `${category.emoji} ${category.name}` : 'Без категории'}</span>
+            <span class="row-main row-title">{t('Категория', 'Category', 'Categoria')}</span>
+            <span class="row-value">{category ? `${category.emoji} ${categoryName(category)}` : categoryName()}</span>
           </div>
           <div class="row">
-            <span class="row-main row-title">Дата</span>
+            <span class="row-main row-title">{t('Дата', 'Date', 'Data')}</span>
             <span class="row-value">{formatDay(expense.date, today)}</span>
           </div>
+          {expense.currency !== RUB && (
+            <div class="row">
+              <span class="row-main">
+                <span class="row-title">{t('Курс при записи', 'Recorded rate', 'Cambio registrato')}</span>
+                <span class="row-sub">
+                  {expense.rateSource === 'manual'
+                    ? t('Вручную', 'Manual', 'Manuale')
+                    : expense.rateSource === 'stale'
+                      ? t('Предварительный', 'Provisional', 'Provvisorio')
+                      : t('ЦБ', 'CBR', 'Banca di Russia')}
+                </span>
+              </span>
+              <span class="row-value">{formatRate(expense.rate, expense.currency, 12)}</span>
+            </div>
+          )}
+          {money.code !== RUB && expense.currency !== money.code && (
+            <div class="row">
+              <span class="row-main row-title">{t('Курс для итогов', 'Rate for totals', 'Cambio dei totali')}</span>
+              <span class="row-value">{formatRate(money.rate, money.code, 6)}</span>
+            </div>
+          )}
           {expense.note && (
             <div class="row">
-              <span class="row-main row-title">Заметка</span>
+              <span class="row-main row-title">{t('Заметка', 'Note', 'Nota')}</span>
               <span class="row-value partner-view-note">{expense.note}</span>
             </div>
           )}
         </div>
-        <p class="footnote center">Записано на телефоне партнёра ({partnerName}). Изменить или удалить трату можно только там.</p>
+        <p class="footnote center">
+          {t(
+            'Изменить или удалить эту трату может только партнёр.',
+            'Only your partner can edit or delete this expense.',
+            'Solo il partner può modificare o eliminare questa spesa.',
+          )}
+        </p>
       </div>
     </div>
   );

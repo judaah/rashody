@@ -111,3 +111,39 @@ export const IconSearch = (p: IconProps) =>
 
 export const IconUp = (p: IconProps) => svg(<path d="M18 15l-6-6-6 6" />, p);
 export const IconDown = (p: IconProps) => svg(<path d="M6 9l6 6 6-6" />, p);
+
+export const IconGlobe = (p: IconProps) =>
+  svg(
+    <>
+      <circle cx="12" cy="12" r="9.25" />
+      <ellipse cx="12" cy="12" rx="4" ry="9.25" />
+      <path d="M3 12h18" />
+    </>,
+    p,
+  );
+
+export const IconPartner = (p: IconProps) =>
+  svg(
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20v-1a6.5 5 0 0 1 13 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14.5q3.5 1 3.5 5" />
+    </>,
+    p,
+  );
+
+export const IconWallet = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M20 8H4a2 2 0 0 1-.4-4L16 2v6M2 6v12a3 3 0 0 0 3 3h14a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2" />
+      <path d="M21 12h-4a2.5 2.5 0 0 0 0 5h4" />
+    </>,
+    p,
+  );
+export const IconExchange = (p: IconProps) => svg(<path d="M3 8h17l-4-4M21 16H4l4 4" />, p);
+export const IconRefresh = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M20.5 10A9 9 0 0 0 5 6L3 9m0-5v5h5M3.5 14A9 9 0 0 0 19 18l2-3m0 5v-5h-5" />
+    </>,
+    p,
+  );
