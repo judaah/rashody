@@ -147,3 +147,40 @@ export const IconRefresh = (p: IconProps) =>
     </>,
     p,
   );
+
+export const IconPerson = (p: IconProps) =>
+  svg(
+    <>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4.5 20a7.5 5.5 0 0 1 15 0" />
+    </>,
+    p,
+  );
+export const IconTrend = (p: IconProps) => svg(<path d="M3 17l6-6 4 4 8-9M15 6h6v6" />, p);
+export const IconTemplate = (p: IconProps) =>
+  svg(
+    <>
+      <rect x="3" y="3" width="7" height="7" rx="2" />
+      <rect x="14" y="3" width="7" height="7" rx="2" />
+      <rect x="3" y="14" width="7" height="7" rx="2" />
+      <path d="M17.5 14v7M14 17.5h7" />
+    </>,
+    p,
+  );
+export const IconClock = (p: IconProps) =>
+  svg(
+    <>
+      <path d="M3.5 9a9 9 0 1 1 .6 7M3 4v5h5M12 7v5l3.5 2" />
+    </>,
+    p,
+  );
+export const IconImport = (p: IconProps) => svg(<path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4" />, p);
+export const IconBudget = (p: IconProps) =>
+  svg(
+    <>
+      <circle cx="12" cy="12" r="9.5" />
+      <circle cx="12" cy="12" r="5.5" />
+      <circle cx="12" cy="12" r="1.5" />
+    </>,
+    p,
+  );

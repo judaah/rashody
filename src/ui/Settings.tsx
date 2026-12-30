@@ -1,3 +1,4 @@
+import { IconBudget, IconTemplate, IconImport, IconList } from './icons';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { db, type Category } from '../db/db';
 import { getSetting, SETTING_LAST_BACKUP } from '../db/repo';
@@ -179,6 +180,7 @@ export function Settings({
     location.reload();
   });
 
+  const toolIcons = { categories: IconList, templates: IconTemplate, budgets: IconBudget, import: IconImport };
   const tools = [
     ['categories', t('Категории', 'Categories', 'Categorie'), categoryList.filter((c) => !c.archived).length],
     ['templates', t('Шаблоны', 'Templates', 'Modelli'), counts?.templates],
@@ -276,6 +278,7 @@ export function Settings({
         <div class="card">
           {tools.map(([id, name, value]) => (
             <button key={id} class="row" onClick={() => setScreen(id)}>
+              {toolIcons[id]({ size: 20 })}
               <span class="row-main row-title">{name}</span>
               <span class="row-value">{value ?? '…'}</span>
               <IconChevron size={18} />

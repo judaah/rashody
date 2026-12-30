@@ -17,7 +17,7 @@ import {
   totalsByMonth,
 } from '../lib/stats';
 import { useLive, useToday } from '../lib/hooks';
-import { EmptyState } from './common';
+import { CategoryBadge, EmptyState } from './common';
 import { useMoney } from './displayMoney';
 import { IconBack, IconChevron } from './icons';
 
@@ -80,7 +80,7 @@ export function Reports({
   const currentSums = sumByCategory(current, money.amount);
   const prevSums = sumByCategory(previous, money.amount);
   const slices = donutSlices(sums, categories);
-  const segments = donutSegments(slices, 0.6);
+  const segments = donutSegments(slices, 1.4);
   const sliceColor = new Map<string, string>();
   for (const s of slices) for (const id of s.categoryIds) sliceColor.set(id, s.id === REST_ID ? OTHER_COLOR : s.color);
   const positiveTotal = slices.reduce((s, x) => s + x.value, 0);
@@ -95,7 +95,7 @@ export function Reports({
     : t(`в ${monthPrepositional(prevYm)}`, `in ${prevMonth}`, `a ${prevMonth.toLowerCase()}`);
 
   return (
-    <div class="screen-body">
+    <div class="screen-body reports">
       <header class="screen-head">
         <div class="month-switch">
           <button
@@ -146,7 +146,7 @@ export function Reports({
           )}
         />
       ) : (
-        <>
+        <section class="card breakdown">
           {segments.length > 0 && (
             <div class="donut-wrap">
               <svg
@@ -163,7 +163,7 @@ export function Reports({
                     r="48"
                     fill="none"
                     stroke={s.color}
-                    stroke-width="16"
+                    stroke-width="13"
                     pathLength={100}
                     stroke-dasharray={`${s.length} ${100 - s.length}`}
                     stroke-dashoffset={-s.offset}
@@ -187,19 +187,18 @@ export function Reports({
             </p>
           )}
 
-          <div class="card">
+          <div class="breakdown-list">
             {rows.map(([id, sum]) => {
               const c = categories.get(id);
               const share = sum > 0 && positiveTotal > 0 ? Math.round((sum / positiveTotal) * 100) : null;
               const delta = percentChange(currentSums.get(id) ?? 0, prevSums.get(id) ?? 0);
               return (
                 <button class="row report-row" key={id} onClick={() => onOpenCategory(id, ym)}>
-                  <span class="swatch-dot" style={{ background: sliceColor.get(id) ?? OTHER_COLOR }} aria-hidden="true" />
+                  <CategoryBadge category={c} size={38} />
                   <span class="row-main">
-                    <span class="row-title">
-                      {c?.emoji} {categoryName(c)}
-                    </span>
+                    <span class="row-title">{categoryName(c)}</span>
                     <span class="row-sub">
+                      <span class="swatch-dot" style={{ background: sliceColor.get(id) ?? OTHER_COLOR }} aria-hidden="true" />{' '}
                       {share !== null ? `${share}%` : sum < 0 ? t('возврат', 'refund', 'rimborso') : t('итог', 'net', 'saldo')}
                       {delta !== null && delta !== 0 && (
                         <>
@@ -217,11 +216,11 @@ export function Reports({
               );
             })}
           </div>
-        </>
+        </section>
       )}
 
       <section class="group">
-        <h3 class="group-head">
+        <h3 class="group-head section-title">
           <span>{t('По месяцам', 'By month', 'Per mese')}</span>
           <span class="segmented" role="group" aria-label={t('Период', 'Period', 'Periodo')}>
             {([6, 12] as Span[]).map((n) => (

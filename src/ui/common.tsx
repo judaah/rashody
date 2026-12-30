@@ -1,3 +1,4 @@
+import { CategorySymbol } from './CategorySymbol';
 import type { Category, Expense } from '../db/db';
 import { formatMoney } from '../lib/money';
 import { categoryName, t } from '../lib/i18n';
@@ -9,7 +10,7 @@ export function CategoryBadge({ category, size }: { category?: Category; size?: 
   const dims = size ? { width: size, height: size, fontSize: size * 0.5 } : {};
   return (
     <span class="cat-badge" style={{ ...dims, '--cat': category?.color ?? '#8e8e93' }} aria-hidden="true">
-      {category?.emoji ?? '❔'}
+      <CategorySymbol category={category} />
     </span>
   );
 }
@@ -78,7 +79,7 @@ export function DayGroups<T extends Expense & { owner?: 'me' | 'partner' }>({
   return (
     <>
       {groups.map((g) => (
-        <section class="group" key={g.date}>
+        <section class="group day-section" key={g.date}>
           <h3 class="group-head">
             <span>{formatDay(g.date, today)}</span>
             <span class="num">{money.fmtDisplay(g.total)}</span>

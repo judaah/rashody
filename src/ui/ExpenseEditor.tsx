@@ -284,7 +284,7 @@ export function ExpenseEditor({ state, categories, onClose }: { state: EditorSta
     : '';
 
   return (
-    <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
+    <div class="sheet editor" role="dialog" aria-modal="true" aria-label={title}>
       <header class="sheet-head">
         <button class="link" onClick={onClose}>
           {t('Отмена', 'Cancel', 'Annulla')}

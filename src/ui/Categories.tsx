@@ -153,7 +153,10 @@ function CategoryForm({ state, activeCount, onClose }: { state: FormState; activ
       </header>
       <div class="form">
         <div class="form-preview">
-          <CategoryBadge category={{ id: '', name, emoji: firstGrapheme(emoji) || '🏷️', color, order: 0, archived: false }} size={64} />
+          <CategoryBadge
+            category={{ id: initial?.id ?? '', name, emoji: firstGrapheme(emoji) || '🏷️', color, order: 0, archived: false }}
+            size={64}
+          />
         </div>
         <label class="field">
           <span>{t('Название', 'Name', 'Nome')}</span>

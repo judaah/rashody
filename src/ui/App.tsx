@@ -16,13 +16,13 @@ import { expenseCount, t } from '../lib/i18n';
 import { UpdatePrompt } from './UpdatePrompt';
 import { initialOf, PartnerExpenseView, ScopeSwitch } from './partnerUi';
 import { useSyncScheduler } from './syncRunner';
-import { IconChart, IconHome, IconList, IconPlus, IconSettings } from './icons';
+import { IconChart, IconHome, IconClock, IconPlus, IconSettings } from './icons';
 
 type Tab = 'home' | 'history' | 'reports' | 'settings';
 
 const tabs = (): Array<{ id: Tab; label: string; icon: () => preact.JSX.Element }> => [
   { id: 'home', label: t('Главная', 'Home', 'Home'), icon: () => <IconHome /> },
-  { id: 'history', label: t('История', 'History', 'Cronologia'), icon: () => <IconList /> },
+  { id: 'history', label: t('История', 'History', 'Cronologia'), icon: () => <IconClock /> },
   { id: 'reports', label: t('Отчёты', 'Reports', 'Report'), icon: () => <IconChart /> },
   { id: 'settings', label: t('Настройки', 'Settings', 'Impostazioni'), icon: () => <IconSettings /> },
 ];
@@ -124,15 +124,17 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
   };
   const addLabel = t('Добавить трату', 'Add expense', 'Aggiungi spesa');
 
+  const scopeSwitch = hasPartner ? <ScopeSwitch scope={scope} onChange={setScope} partnerName={partnerName} /> : null;
   return (
     <DisplayCurrencyProvider value={currencies}>
       <div class="app">
         <main class="screen" ref={scroller}>
           <UpdatePrompt />
-          {hasPartner && tab !== 'settings' && <ScopeSwitch scope={scope} onChange={setScope} partnerName={partnerName} />}
+          {(tab === 'history' || tab === 'reports') && scopeSwitch}
           {tab === 'home' && (
             <Home
               key={scope}
+              scopeSwitch={scopeSwitch}
               categories={categories}
               categoryList={categoryList}
               onOpen={openExpense}

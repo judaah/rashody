@@ -1,3 +1,4 @@
+import { CategorySymbol } from './CategorySymbol';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Category, Expense } from '../db/db';
 import { scopedMonth, scopedSearch, type OwnedExpense, type Scope } from '../db/scope';
@@ -56,7 +57,7 @@ export function History({
   const searchLabel = t('Поиск по заметкам и категориям', 'Search notes and categories', 'Cerca nelle note e categorie');
 
   return (
-    <div class="screen-body">
+    <div class="screen-body history">
       <header class="screen-head">
         {searching ? (
           <div class="month-switch">
@@ -119,7 +120,7 @@ export function History({
               class={`chip ${categoryId === c.id ? 'is-on' : ''}`}
               onClick={() => setCategoryId(categoryId === c.id ? null : c.id)}
             >
-              {c.emoji} {categoryName(c)}
+              <CategorySymbol category={c} /> {categoryName(c)}
             </button>
           ))}
       </div>
