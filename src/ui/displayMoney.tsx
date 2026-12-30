@@ -2,6 +2,7 @@
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import type { Expense } from '../db/db';
+import { db } from '../db/db';
 import { getSetting, setSetting } from '../db/repo';
 import { latestRate, refreshRates } from '../db/rates';
 import { formatMoney, formatMoneyCompact, RUB } from '../lib/money';
@@ -21,24 +22,36 @@ export interface DisplayCurrency {
 
 export const RUB_DISPLAY: DisplayCurrency = { code: RUB, rate: 1, rateDate: null };
 
-const preferences = createContext({ input: RUB, requested: RUB, display: RUB_DISPLAY });
+const preferences = createContext({ input: RUB, requested: RUB, display: RUB_DISPLAY, explicitInput: false });
 export const DisplayCurrencyProvider = preferences.Provider;
 export const useInputCurrency = () => useContext(preferences).input;
+export const useExplicitInput = () => useContext(preferences).explicitInput;
 export const useRequestedCurrency = () => useContext(preferences).requested;
 
 const supported = (code: string) => (CBR_CURRENCIES.includes(code) ? code : RUB);
 
 export async function currencyPreferences() {
-  const input = supported(await getSetting<string>(SETTING_INPUT_CURRENCY, RUB));
-  // По умолчанию новые траты и итоги в одной валюте. Явный выбор итогов имеет приоритет.
-  const requested = supported(await getSetting<string>(SETTING_DISPLAY_CURRENCY, input));
+  // До 0.3 у телефона могла быть только валюта просмотра. Если валюта ввода
+  // не задана отдельно, используем выбранную валюту даже без сети.
+  const stored = await getSetting<string | null>(SETTING_DISPLAY_CURRENCY, null);
+  const explicit = await getSetting<string | null>(SETTING_INPUT_CURRENCY, null);
+  const input = supported(explicit ?? stored ?? RUB);
+  const requested = supported(stored ?? input);
   const rate = requested === RUB ? null : await latestRate(requested);
   const display = rate && Number.isFinite(rate.rate) && rate.rate > 0 ? { code: requested, rate: rate.rate, rateDate: rate.date } : RUB_DISPLAY;
-  return { input, requested, display };
+  return { input, requested, display, explicitInput: explicit !== null };
 }
 
-export async function chooseCurrency(key: typeof SETTING_DISPLAY_CURRENCY | typeof SETTING_INPUT_CURRENCY, code: string) {
-  await setSetting(key, code);
+export async function chooseCurrency(key: typeof SETTING_DISPLAY_CURRENCY | typeof SETTING_INPUT_CURRENCY, code: string, linkInput = false) {
+  await db.transaction('rw', db.settings, async () => {
+    if (key === SETTING_DISPLAY_CURRENCY) {
+      if (linkInput) await db.settings.delete(SETTING_INPUT_CURRENCY);
+      else if (!(await db.settings.get(SETTING_INPUT_CURRENCY))) {
+        await setSetting(SETTING_INPUT_CURRENCY, supported(await getSetting(SETTING_DISPLAY_CURRENCY, RUB)));
+      }
+    }
+    await setSetting(key, code);
+  });
   if (code === RUB || (await latestRate(code))) return;
   if (navigator.onLine) {
     try {

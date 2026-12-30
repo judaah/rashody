@@ -1,6 +1,7 @@
 // Траты для режима «Я / Партнёр / Вместе». Мои и партнёра лежат в разных таблицах;
 // здесь они читаются нужными и помечаются владельцем.
 
+import { partnerView } from './currencyFix';
 import { categoryName } from '../lib/i18n';
 import type { Table } from 'dexie';
 import { db, type Category, type Expense } from './db';
@@ -9,14 +10,15 @@ import { monthRange } from '../lib/dates';
 
 export type Scope = 'me' | 'partner' | 'together';
 export type Owner = 'me' | 'partner';
-export type OwnedExpense = Expense & { owner: Owner };
+export type OwnedExpense = Expense & { owner: Owner; localFix?: boolean };
 
 type ExpenseTable = Table<Expense, string>;
 
 async function read(scope: Scope, query: (t: ExpenseTable) => Promise<Expense[]>): Promise<OwnedExpense[]> {
   const parts: OwnedExpense[][] = [];
   if (scope !== 'partner') parts.push((await query(db.expenses as ExpenseTable)).map((e) => ({ ...e, owner: 'me' as const })));
-  if (scope !== 'me') parts.push((await query(db.partnerExpenses as ExpenseTable)).map((e) => ({ ...e, owner: 'partner' as const })));
+  if (scope !== 'me')
+    parts.push((await partnerView(await query(db.partnerExpenses as ExpenseTable))).map((e) => ({ ...e, owner: 'partner' as const })));
   return sortNewestFirst(parts.flat());
 }
 

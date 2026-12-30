@@ -2,7 +2,7 @@ import { t } from '../lib/i18n';
 // Обмен тратами с партнёром через посредника. Каждый телефон — единственный автор своих трат:
 // отправляем свой снимок целиком, забираем снимок партнёра целиком. Слияний и конфликтов нет.
 
-import { db as defaultDb, RashodyDB, SETTING_PAIRING, SETTING_PARTNER, SETTING_PUSH_HASH } from './db';
+import { db as defaultDb, RashodyDB, SETTING_PAIRING, SETTING_PARTNER, SETTING_PARTNER_FIXES, SETTING_PUSH_HASH } from './db';
 import { authToken, decryptJson, encryptJson, newDeviceId, newPair, pairCode, parsePairCode, sha256, type PairSecret } from '../lib/pairing';
 import { buildSnapshot, readSnapshot, SnapshotFormatError } from '../lib/snapshot';
 
@@ -83,7 +83,7 @@ async function clearPartner(d: RashodyDB): Promise<void> {
   await d.transaction('rw', [d.partnerExpenses, d.partnerCategories, d.settings], async () => {
     await d.partnerExpenses.clear();
     await d.partnerCategories.clear();
-    await d.settings.delete(SETTING_PARTNER);
+    await d.settings.bulkDelete([SETTING_PARTNER, SETTING_PARTNER_FIXES]);
   });
 }
 

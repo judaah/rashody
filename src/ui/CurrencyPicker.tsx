@@ -26,7 +26,18 @@ function CurrencyRow({ code, selected, onPick }: { code: string; selected: boole
   );
 }
 
-export function CurrencyPicker({ value, onPick, onClose }: { value: string; onPick: (code: string) => void; onClose: () => void }) {
+export function CurrencyPicker({
+  value,
+  onPick,
+  onClose,
+  linkInput,
+}: {
+  value: string;
+  onPick: (code: string, linked: boolean) => void;
+  onClose: () => void;
+  linkInput?: boolean;
+}) {
+  const [linked, setLinked] = useState(linkInput ?? false);
   const [query, setQuery] = useState('');
   const recent = useLive(() => recentCurrencies(), []) ?? [];
   const q = query.trim().toLowerCase();
@@ -37,7 +48,7 @@ export function CurrencyPicker({ value, onPick, onClose }: { value: string; onPi
   const top = q ? [] : [...new Set([value, RUB, 'EUR', ...recent])];
   const rest = matches.filter((c) => !top.includes(c));
   const pick = (code: string) => {
-    onPick(code);
+    onPick(code, linked);
     onClose();
   };
 
@@ -59,6 +70,12 @@ export function CurrencyPicker({ value, onPick, onClose }: { value: string; onPi
           onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
         />
       </label>
+      {linkInput !== undefined && (
+        <label class="input-link">
+          <input type="checkbox" checked={linked} onChange={(e) => setLinked(e.currentTarget.checked)} />
+          {t('Также использовать для новых трат', 'Also use for new expenses', 'Usa anche per le nuove spese')}
+        </label>
+      )}
       <div class="form">
         {top.length > 0 && (
           <section class="group">

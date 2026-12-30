@@ -18,7 +18,7 @@ import { saveBackupFile } from './files';
 import { IconClock, IconDown, IconTrend, IconQr, IconCalendar, IconTemplate, IconPerson, IconChart, IconChevron, IconPlus } from './icons';
 import { CurrencyPicker } from './CurrencyPicker';
 import { LanguagePicker } from './LanguagePicker';
-import { chooseCurrency, SETTING_DISPLAY_CURRENCY, useMoney, useRequestedCurrency } from './displayMoney';
+import { useExplicitInput, chooseCurrency, SETTING_DISPLAY_CURRENCY, useMoney, useRequestedCurrency } from './displayMoney';
 
 const RECENT_LIMIT = 15;
 
@@ -52,6 +52,7 @@ export function Home({
   const ym = monthOf(today);
   const [templateForm, setTemplateForm] = useState(false);
   const requested = useRequestedCurrency();
+  const explicitInput = useExplicitInput();
   const [picker, setPicker] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const month = useLive(() => scopedMonth(ym, scope), [ym, scope]);
@@ -346,7 +347,8 @@ export function Home({
       {picker && (
         <CurrencyPicker
           value={requested}
-          onPick={(code) => void chooseCurrency(SETTING_DISPLAY_CURRENCY, code)}
+          linkInput={!explicitInput}
+          onPick={(code, linked) => void chooseCurrency(SETTING_DISPLAY_CURRENCY, code, linked)}
           onClose={() => setPicker(false)}
         />
       )}

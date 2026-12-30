@@ -80,16 +80,7 @@ export interface Setting {
 }
 
 /** Мои таблицы — они попадают в бэкап. Траты партнёра хранятся отдельно и в бэкап не идут. */
-export const TABLE_NAMES = [
-  'categories',
-  'expenses',
-  'budgets',
-  'templates',
-  'rules',
-  'importProfiles',
-  'rates',
-  'settings',
-] as const;
+export const TABLE_NAMES = ['categories', 'expenses', 'budgets', 'templates', 'rules', 'importProfiles', 'rates', 'settings'] as const;
 export type TableName = (typeof TABLE_NAMES)[number];
 
 /** Траты партнёра: последний расшифрованный снимок с его телефона, только для просмотра. */
@@ -101,8 +92,9 @@ export const PARTNER_TABLES = ['partnerExpenses', 'partnerCategories'] as const;
  */
 export const SETTING_PAIRING = 'pairing';
 export const SETTING_PARTNER = 'partner';
+export const SETTING_PARTNER_FIXES = 'partnerCurrencyFixes';
 export const SETTING_PUSH_HASH = 'syncPushHash';
-export const DEVICE_ONLY_SETTINGS: readonly string[] = [SETTING_PAIRING, SETTING_PARTNER, SETTING_PUSH_HASH];
+export const DEVICE_ONLY_SETTINGS: readonly string[] = [SETTING_PAIRING, SETTING_PARTNER, SETTING_PARTNER_FIXES, SETTING_PUSH_HASH];
 
 export class RashodyDB extends Dexie {
   categories!: EntityTable<Category, 'id'>;

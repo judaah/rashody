@@ -185,6 +185,8 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
         {editor && <ExpenseEditor state={editor} categories={categoryList} onClose={() => setEditor(null)} />}
         {partnerView && (
           <PartnerExpenseView
+            device={partner?.device}
+            categories={categories}
             expense={partnerView}
             category={categories.get(partnerView.categoryId)}
             partnerName={partnerName}

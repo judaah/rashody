@@ -1,3 +1,7 @@
+import { useState } from 'preact/hooks';
+import { CurrencyFixSheet } from './CurrencyFixSheet';
+import { canFix, undoPartnerFix } from '../db/currencyFix';
+import { showToast } from './toast';
 import type { Category, Expense } from '../db/db';
 import type { Scope } from '../db/scope';
 import { formatRate } from '../lib/rates';
@@ -34,17 +38,24 @@ export function ScopeSwitch({ scope, onChange, partnerName }: { scope: Scope; on
 /** Трата партнёра: только посмотреть, правит её он сам на своём телефоне. */
 export function PartnerExpenseView({
   expense,
+  device,
+  categories,
   category,
   partnerName,
   onClose,
 }: {
-  expense: Expense;
+  expense: Expense & { localFix?: boolean };
+  device?: string;
+  categories: Map<string, Category>;
   category?: Category;
   partnerName: string;
   onClose: () => void;
 }) {
   const today = useToday();
   const money = useMoney();
+  const [fix, setFix] = useState(false);
+  if (fix && device)
+    return <CurrencyFixSheet categories={categories} partner={{ device, expense }} onClose={() => setFix(false)} onDone={onClose} />;
   const title = t('Трата', 'Expense', 'Spesa') + ' · ' + partnerName;
   return (
     <div class="sheet" role="dialog" aria-modal="true" aria-label={title}>
@@ -98,6 +109,30 @@ export function PartnerExpenseView({
             </div>
           )}
         </div>
+        {device &&
+          (expense.localFix ? (
+            <>
+              <p class="footnote center">
+                {t('Валюта исправлена только у тебя.', 'Currency corrected on this device only.', 'Valuta corretta solo su questo dispositivo.')}
+              </p>
+              <button
+                class="btn btn-plain"
+                onClick={() =>
+                  void undoPartnerFix(device, expense.id)
+                    .then(onClose)
+                    .catch((err) => showToast(String(err)))
+                }
+              >
+                {t('Отменить исправление', 'Undo correction', 'Annulla correzione')}
+              </button>
+            </>
+          ) : (
+            canFix(expense) && (
+              <button class="btn btn-plain" onClick={() => setFix(true)}>
+                {t('Это была покупка в евро', 'This purchase was in euros', 'Acquisto in euro')}
+              </button>
+            )
+          ))}
         <p class="footnote center">
           {t(
             'Изменить или удалить эту трату может только партнёр.',

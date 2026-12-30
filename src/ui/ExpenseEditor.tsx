@@ -401,7 +401,10 @@ export function ExpenseEditor({ state, categories, onClose }: { state: EditorSta
           <div class="hint">
             {alt && `≈ ${alt}`}
             {alt && !editing && ' · '}
-            {!editing && t('Выбери категорию, чтобы сохранить', 'Choose a category to save', 'Scegli una categoria per salvare')}
+            {!editing &&
+              (money.code !== RUB
+                ? t('Запись в рублях', 'Saving in rubles', 'Salvataggio in rubli')
+                : t('Выбери категорию, чтобы сохранить', 'Choose a category to save', 'Scegli una categoria per salvare'))}
           </div>
         )
       )}
@@ -503,7 +506,7 @@ function RateLine({
   if (editing) {
     const submit = () => {
       const value = parseManualRate(text, nominal);
-      if (value === null) return setInvalid(true);
+      if (value === null || (currency === 'EUR' && value <= 1)) return setInvalid(true);
       // Не округляем сохранённый курс и не меняем его источник, если поле не правили.
       if (info && value === parseManualRate(numberText(info.rate * nominal), nominal)) return onEditing(false);
       onManual(value);
@@ -542,7 +545,9 @@ function RateLine({
         </form>
         {invalid && (
           <div class="hint is-error" role="alert">
-            {t('Введи курс больше нуля', 'Enter a positive rate', 'Inserisci un cambio maggiore di zero')}
+            {currency === 'EUR'
+              ? t('Укажи, сколько рублей стоит 1 €', 'Enter the ruble price of €1', 'Indica quanti rubli vale 1 €')
+              : t('Введи курс больше нуля', 'Enter a positive rate', 'Inserisci un cambio maggiore di zero')}
           </div>
         )}
       </>

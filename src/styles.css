@@ -2636,3 +2636,74 @@ select:focus-visible {
 .long-values .stat b {
   font-size: 15px;
 }
+
+.currency-fix h2 {
+  font-size: 24px;
+  margin: 8px 4px;
+}
+.currency-fix .form {
+  padding-bottom: 16px;
+}
+.currency-fix .btn {
+  margin-top: 12px;
+}
+.currency-fix .btn:disabled {
+  opacity: 0.5;
+}
+.currency-fix .row {
+  gap: 9px;
+  padding-inline: 12px;
+}
+.currency-fix .row-amount {
+  font-size: 16px;
+  max-width: 50%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.currency-fix .row-sub {
+  white-space: normal;
+}
+.fix-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 16px 0 10px;
+  font-size: 14px;
+}
+.fix-month select,
+.fix-rate input {
+  background: var(--card);
+  border: none;
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--text);
+  font-size: 16px;
+  min-width: 0;
+}
+.fix-rate {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 20px 2px 0;
+}
+.fix-rate input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+}
+.currency-fix input[type='checkbox'],
+.input-link input {
+  accent-color: var(--accent);
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  flex: none;
+}
+.input-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  padding: 13px 4px 4px;
+}

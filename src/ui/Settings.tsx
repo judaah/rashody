@@ -5,6 +5,7 @@ import { getSetting, SETTING_LAST_BACKUP } from '../db/repo';
 import { latestRateDate, recalcStaleExpenses, refreshRates, SETTING_RATES_REFRESHED } from '../db/rates';
 import { RUB } from '../lib/money';
 import { formatRate } from '../lib/rates';
+import { CurrencyFixSheet } from './CurrencyFixSheet';
 import { CurrencyPicker } from './CurrencyPicker';
 import { LanguagePicker } from './LanguagePicker';
 import { locale, setLanguage, t } from '../lib/i18n';
@@ -87,6 +88,7 @@ export function Settings({
     [],
   );
   const [picker, setPicker] = useState<typeof SETTING_INPUT_CURRENCY | typeof SETTING_DISPLAY_CURRENCY | null>(null);
+  const [fix, setFix] = useState(false);
   const [ratesBusy, setRatesBusy] = useState(false);
   const storage = useStorageInfo();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -236,6 +238,18 @@ export function Settings({
             <span class="currency-tag">{displayCode}</span>
             <IconChevron size={18} />
           </button>
+          {!!count && (
+            <button class="row" onClick={() => setFix(true)}>
+              <IconExchange size={20} />
+              <span class="row-main">
+                <span class="row-title">{t('Исправить валюту трат', 'Correct expense currency', 'Correggi valuta delle spese')}</span>
+                <span class="row-sub">
+                  {t('Покупки в евро, записанные в рублях', 'Euro purchases recorded as rubles', 'Acquisti in euro registrati in rubli')}
+                </span>
+              </span>
+              <IconChevron size={18} />
+            </button>
+          )}
           <button class="row" onClick={run(updateRates)} disabled={ratesBusy}>
             <IconRefresh size={20} />
             <span class="row-main">
@@ -264,6 +278,7 @@ export function Settings({
                 `Le spese in ${displayCode} restano invariate. Le altre sono convertite dai rubli all’ultimo cambio della Banca di Russia.`,
               )}
         </p>
+        {fix && <CurrencyFixSheet categories={categories} onClose={() => setFix(false)} onDone={() => setFix(false)} />}
         {picker && (
           <CurrencyPicker
             value={picker === SETTING_INPUT_CURRENCY ? inputCode : displayCode}

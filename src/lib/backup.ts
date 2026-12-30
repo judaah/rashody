@@ -4,6 +4,7 @@ import {
   DEVICE_ONLY_SETTINGS,
   SETTING_PAIRING,
   SETTING_PARTNER,
+  SETTING_PARTNER_FIXES,
   TABLE_NAMES,
   type Category,
   type Expense,
@@ -166,6 +167,7 @@ export async function restoreBackup(backup: BackupFile): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     const pairing = await db.settings.get(SETTING_PAIRING);
     const partner = await db.settings.get(SETTING_PARTNER);
+    const fixes = await db.settings.get(SETTING_PARTNER_FIXES);
     for (const name of TABLE_NAMES) {
       const table = db.table(name);
       await table.clear();
@@ -175,6 +177,7 @@ export async function restoreBackup(backup: BackupFile): Promise<void> {
     }
     if (pairing) await db.settings.put(pairing);
     if (partner) await db.settings.put(partner);
+    if (fixes) await db.settings.put(fixes);
     // отпечаток последней отправки не восстанавливаем — данные поменялись, пусть уйдут партнёру
     await db.settings.put({ key: SETTING_LAST_BACKUP, value: Date.parse(backup.exportedAt) });
   });
