@@ -6,7 +6,7 @@ Use case: logo-brand. Create one final polished square full-bleed app icon for a
 
 ## Empty state
 
-The illustration in `public/welcome.png` was generated with built-in ImageGen and packaged at 560 px for the PWA.
+The illustration in `public/welcome.png` was generated with built-in ImageGen and packaged at 600 × 400 px for the PWA.
 
 Use case: stylized-concept. Create a single charming, sophisticated, sculptural 3D illustration for the empty state of an iOS expense tracker, as a cutout on a truly transparent background. A tiny cherry-red wallet, open a little, in three-quarter view with a warm ivory paper receipt sticking out at an angle on the left, a single warm ivory bank card tucked inside, and two small soft satin-gold coins, one tilted in front at lower right and one floating just above it. The receipt shows only three very small cherry dashes, NO letters or numbers. Rich dark cherry red wallet with a matching minimal rounded clasp and small gold snap on the front. Gently beveled surfaces, softly rounded smooth material, impeccable designer clay-like forms, delicate contact shadows and highlights. Bright warm top-left studio light, subtly darker cherry shading toward the base. Restrained crisp highlights. Bold friendly minimal silhouette. Objects grouped together in a centered compact horizontal still-life composition with width slightly greater than height, about 80% canvas width. Generous transparent margin around all edges. Must read clearly at 150px wide. Only red, burgundy, cream white and a touch of warm gold. No text, no logos, no currency symbols, no people, no confetti, no sparkles, no visual clutter, no background, no ground plane, no tile, no border, no frame, no drop shadow backdrop.
 
