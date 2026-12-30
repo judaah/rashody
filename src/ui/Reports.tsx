@@ -17,7 +17,7 @@ import {
   totalsByMonth,
 } from '../lib/stats';
 import { useLive, useToday } from '../lib/hooks';
-import { CategoryBadge, EmptyState } from './common';
+import { EuroNotice, CategoryBadge, EmptyState } from './common';
 import { useMoney } from './displayMoney';
 import { IconBack, IconChevron } from './icons';
 
@@ -135,6 +135,7 @@ export function Reports({
           )}
         </div>
       </header>
+      <EuroNotice items={data} />
 
       {rows.length === 0 ? (
         <EmptyState

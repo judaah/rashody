@@ -5,7 +5,7 @@ import { scopedMonth, scopedSearch, type OwnedExpense, type Scope } from '../db/
 import { formatMonth, monthOf, shiftMonth } from '../lib/dates';
 import { categoryName, t } from '../lib/i18n';
 import { useLive, useToday } from '../lib/hooks';
-import { DayGroups, EmptyState } from './common';
+import { EuroNotice, DayGroups, EmptyState } from './common';
 import { useMoney } from './displayMoney';
 import { IconBack, IconChevron, IconSearch } from './icons';
 
@@ -89,6 +89,7 @@ export function History({
           {items ? money.fmtDisplay(total) : '…'}
         </div>
       </header>
+      <EuroNotice items={shown} />
 
       <label class="search">
         <IconSearch size={18} />

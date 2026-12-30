@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { CurrencyFixSheet } from './CurrencyFixSheet';
-import { canFix, undoPartnerFix } from '../db/currencyFix';
+import { canFix, undoPartnerFix, type PartnerAmount } from '../db/currencyFix';
 import { showToast } from './toast';
-import type { Category, Expense } from '../db/db';
+import type { Category } from '../db/db';
 import type { Scope } from '../db/scope';
 import { formatRate } from '../lib/rates';
 import { categoryName, t } from '../lib/i18n';
@@ -44,7 +44,7 @@ export function PartnerExpenseView({
   partnerName,
   onClose,
 }: {
-  expense: Expense & { localFix?: boolean };
+  expense: PartnerAmount;
   device?: string;
   categories: Map<string, Category>;
   category?: Category;
@@ -70,7 +70,7 @@ export function PartnerExpenseView({
         <div class="form-preview">
           <CategoryBadge category={category} size={64} />
           <div class={`partner-view-amount ${expense.amount < 0 ? 'is-refund' : ''}`}>{formatMoney(expense.amount, expense.currency)}</div>
-          {expense.currency !== money.code && <div class="row-sub">{money.fmtDisplay(money.amount(expense))}</div>}
+          {!expense.pendingRate && expense.currency !== money.code && <div class="row-sub">{money.fmtDisplay(money.amount(expense))}</div>}
         </div>
         <div class="card">
           <div class="row">
@@ -81,10 +81,14 @@ export function PartnerExpenseView({
             <span class="row-main row-title">{t('Дата', 'Date', 'Data')}</span>
             <span class="row-value">{formatDay(expense.date, today)}</span>
           </div>
-          {expense.currency !== RUB && (
+          {!expense.pendingRate && expense.currency !== RUB && (
             <div class="row">
               <span class="row-main">
-                <span class="row-title">{t('Курс при записи', 'Recorded rate', 'Cambio registrato')}</span>
+                <span class="row-title">
+                  {expense.autoEuro
+                    ? t('Курс для итогов', 'Rate for totals', 'Cambio dei totali')
+                    : t('Курс при записи', 'Recorded rate', 'Cambio registrato')}
+                </span>
                 <span class="row-sub">
                   {expense.rateSource === 'manual'
                     ? t('Вручную', 'Manual', 'Manuale')
@@ -109,6 +113,21 @@ export function PartnerExpenseView({
             </div>
           )}
         </div>
+        {expense.autoEuro && (
+          <p class="footnote center">
+            {expense.pendingRate
+              ? t(
+                  'Ждём курс евро. Пока эта трата не входит в итог.',
+                  'Waiting for the euro rate. This expense is excluded for now.',
+                  'In attesa del cambio euro. Spesa esclusa per ora.',
+                )
+              : t(
+                  'Автопересчёт на этом устройстве. Исходная сумма учтена в евро.',
+                  'Automatic conversion on this device. Original amount treated as euros.',
+                  'Conversione automatica su questo dispositivo. Importo originale considerato in euro.',
+                )}
+          </p>
+        )}
         {device &&
           (expense.localFix ? (
             <>

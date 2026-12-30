@@ -11,7 +11,7 @@ import { daysBetween, formatMonth, monthOf, monthRange } from '../lib/dates';
 import { useLive, useToday } from '../lib/hooks';
 import { needsBackupReminder } from '../lib/backup';
 import { activeBudgets, budgetState, budgetTotal, dailyAllowance, sumByCategory } from '../lib/stats';
-import { CategoryBadge, DayGroups } from './common';
+import { EuroNotice, CategoryBadge, DayGroups } from './common';
 import { BudgetMeter, budgetCaption } from './Budgets';
 import { recordTemplate, suggestionAsTemplate, TemplateForm, templateName, useQuickEntries } from './Templates';
 import { saveBackupFile } from './files';
@@ -152,6 +152,7 @@ export function Home({
             </div>
           </div>
         </header>
+        <EuroNotice items={[...month, ...recent]} />
         {requested !== money.code && (
           <p class="footnote" role="status">
             {t(

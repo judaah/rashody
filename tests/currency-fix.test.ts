@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { db, SETTING_PARTNER, SETTING_PARTNER_FIXES } from '../src/db/db';
 import { addExpense, setSetting, updateExpense } from '../src/db/repo';
 import { scopedMonth, scopedBetween, scopedRecent, scopedSearch } from '../src/db/scope';
-import { applyFixes, canFix, euroFix, undoPartnerFix } from '../src/db/currencyFix';
+import { autoEuroDevice, setAutoEuro, applyFixes, canFix, euroFix, undoPartnerFix } from '../src/db/currencyFix';
 import {
   chooseCurrency,
   currencyPreferences,
@@ -100,4 +100,63 @@ it('не меняет данные при конфликте, неверном �
   expect(await db.expenses.get(a.id)).toEqual(a);
   await db.partnerExpenses.put(a);
   await expect(applyFixes([euroFix(a, 95, 'cbr')], 'wrong-device')).rejects.toThrow();
+});
+
+it('автоматически складывает старые и новые траты партнёра с моими рублями и не меняет оригиналы', async () => {
+  const other = await pair();
+  const together = async () => rub.sum(await scopedMonth('2026-10', 'together'));
+  expect(await together()).toBe(120220);
+  await setAutoEuro(device, true);
+  expect(await together()).toBe(142000);
+  await db.partnerExpenses.add({ ...other, id: 'later', amount: 340, amountRub: 340 });
+  expect(await together()).toBe(176000);
+  expect(rub.sum(await scopedMonth('2026-10', 'me'))).toBe(120000);
+  expect(rub.sum(await scopedMonth('2026-10', 'partner'))).toBe(56000);
+  expect(await db.partnerExpenses.get(other.id)).toEqual(other);
+  await setAutoEuro(device, false);
+  expect(await together()).toBe(120560);
+});
+
+it('применяет разные курсы на даты и учитывает возвраты, исходные евро и ручные поправки один раз', async () => {
+  const other = await pair();
+  await applyFixes([euroFix(other, 99, 'manual')], device);
+  await setAutoEuro(device, true);
+  await db.rates.put({ date: '2026-10-06', currency: 'EUR', rate: 95 });
+  await db.partnerExpenses.bulkPut([
+    { ...other, id: 'native', currency: 'EUR', rate: 97, amountRub: 21340 },
+    { ...other, id: 'refund', amount: -220, amountRub: -220, date: '2026-10-06' },
+    { ...other, id: 'broken', currency: 'EUR', rate: 1 },
+    { ...other, id: 'usd', currency: 'USD', rate: 80, amountRub: 17600 },
+  ]);
+  const items = await scopedMonth('2026-10', 'partner');
+  expect(rub.sum(items)).toBe(21780 + 21340 - 20900 + 22000 + 17600);
+  await undoPartnerFix(device, other.id);
+  expect(await autoEuroDevice()).toBe(device);
+  expect(rub.sum(await scopedMonth('2026-10', 'partner'))).toBe(rub.sum(items) + 220);
+});
+
+it('при отсутствии курса не считает 2,20 евро как 2,20 рубля и сразу учитывает появившийся курс', async () => {
+  await pair();
+  await setAutoEuro(device, true);
+  await db.rates.clear();
+  const row = async () => (await scopedRecent(5, 'partner'))[0];
+  expect(await row()).toMatchObject({ currency: 'EUR', amount: 220, pendingRate: true, amountRub: 0 });
+  await db.rates.put({ date: '2026-10-01', currency: 'EUR', rate: 95 });
+  expect(await row()).toMatchObject({ rateSource: 'stale', amountRub: 20900 });
+  await db.rates.put({ date, currency: 'EUR', rate: 98 });
+  expect(await row()).toMatchObject({ rateSource: 'cbr', amountRub: 21560 });
+});
+
+it('не переносит автоматическое правило на нового партнёра и в резервные копии', async () => {
+  await pair();
+  await setAutoEuro(device, true);
+  const file = await exportBackup();
+  expect(JSON.stringify(file)).not.toContain(SETTING_PARTNER_FIXES);
+  await restoreBackup(file);
+  expect(await autoEuroDevice()).toBe(device);
+  await setSetting(SETTING_PARTNER, { device: 'another' });
+  expect(rub.sum(await scopedMonth('2026-10', 'partner'))).toBe(220);
+  await expect(setAutoEuro(device, true)).rejects.toThrow();
+  await leavePairing(async () => ({ status: 200, body: {} }));
+  expect(await autoEuroDevice()).toBeNull();
 });

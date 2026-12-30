@@ -1,4 +1,5 @@
 import { CategorySymbol } from './CategorySymbol';
+import type { PartnerAmount } from '../db/currencyFix';
 import type { Category, Expense } from '../db/db';
 import { formatMoney } from '../lib/money';
 import { categoryName, t } from '../lib/i18n';
@@ -22,7 +23,7 @@ export function ExpenseRow({
   onClick,
   ownerMark,
 }: {
-  expense: Expense;
+  expense: PartnerAmount;
   category?: Category;
   onClick: () => void;
   ownerMark?: string;
@@ -43,8 +44,17 @@ export function ExpenseRow({
         {expense.note && <span class="row-sub">{expense.note}</span>}
       </span>
       <span class={`row-amount ${expense.amount < 0 ? 'is-refund' : ''}`}>
-        {money.fmtDisplay(money.amount(expense))}
-        {expense.currency !== money.code && <span class="row-sub">{formatMoney(expense.amount, expense.currency)}</span>}
+        {expense.pendingRate ? (
+          <>
+            {formatMoney(expense.amount, 'EUR')}
+            <span class="row-sub">{t('Ждём курс', 'Rate pending', 'In attesa del cambio')}</span>
+          </>
+        ) : (
+          <>
+            {money.fmtDisplay(money.amount(expense))}
+            {expense.currency !== money.code && <span class="row-sub">{formatMoney(expense.amount, expense.currency)}</span>}
+          </>
+        )}
       </span>
     </button>
   );
@@ -98,6 +108,19 @@ export function DayGroups<T extends Expense & { owner?: 'me' | 'partner' }>({
         </section>
       ))}
     </>
+  );
+}
+
+export function EuroNotice({ items }: { items: PartnerAmount[] }) {
+  if (!items.some((e) => e.pendingRate)) return null;
+  return (
+    <p role="status" class="footnote danger">
+      {t(
+        'Итог неполный. Траты с пометкой «Ждём курс» добавятся автоматически, когда загрузится курс евро.',
+        'Partial total. Expenses marked “Rate pending” will be included automatically when the euro rate loads.',
+        'Totale parziale. Le spese in attesa del cambio saranno incluse automaticamente quando il cambio euro sarà disponibile.',
+      )}
+    </p>
   );
 }
 

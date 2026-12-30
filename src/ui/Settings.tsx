@@ -5,6 +5,7 @@ import { getSetting, SETTING_LAST_BACKUP } from '../db/repo';
 import { latestRateDate, recalcStaleExpenses, refreshRates, SETTING_RATES_REFRESHED } from '../db/rates';
 import { RUB } from '../lib/money';
 import { formatRate } from '../lib/rates';
+import { setAutoEuro } from '../db/currencyFix';
 import { CurrencyFixSheet } from './CurrencyFixSheet';
 import { CurrencyPicker } from './CurrencyPicker';
 import { LanguagePicker } from './LanguagePicker';
@@ -59,11 +60,15 @@ export function Settings({
   categoryList,
   categories,
   onShowHistory,
+  autoEuro,
+  onEuroEnabled,
   inviteCode = null,
 }: {
   categoryList: Category[];
   categories: Map<string, Category>;
   onShowHistory: () => void;
+  autoEuro: boolean;
+  onEuroEnabled: () => void;
   inviteCode?: string | null;
 }) {
   const [screen, setScreen] = useState<'main' | 'categories' | 'templates' | 'budgets' | 'import' | 'partner'>(inviteCode ? 'partner' : 'main');
@@ -238,6 +243,34 @@ export function Settings({
             <span class="currency-tag">{displayCode}</span>
             <IconChevron size={18} />
           </button>
+          {partner && (
+            <button
+              class="row euro-auto"
+              role="switch"
+              aria-checked={autoEuro}
+              data-testid="partner-euro"
+              onClick={run(async () => {
+                await setAutoEuro(partner.device, !autoEuro);
+                if (!autoEuro) {
+                  if (displayCode !== RUB) await chooseCurrency(SETTING_DISPLAY_CURRENCY, RUB);
+                  onEuroEnabled();
+                }
+              })}
+            >
+              <IconPartner size={20} />
+              <span class="row-main">
+                <span class="row-title">{t('Траты партнёра в евро', 'Partner expenses in euros', 'Spese del partner in euro')}</span>
+                <span class="row-sub">
+                  {t(
+                    'Считать все суммы партнёра со знаком ₽ расходами в евро. Общий итог в рублях только на этом устройстве.',
+                    'Treat every partner amount marked ₽ as euros and add it to my total in rubles. Only on this device.',
+                    'Considera in euro tutte le spese del partner indicate in ₽ e sommale alle mie in rubli. Solo su questo dispositivo.',
+                  )}
+                </span>
+              </span>
+              <span aria-hidden="true" class="euro-toggle" />
+            </button>
+          )}
           {!!count && (
             <button class="row" onClick={() => setFix(true)}>
               <IconExchange size={20} />

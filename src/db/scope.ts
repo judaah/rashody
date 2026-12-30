@@ -1,7 +1,7 @@
 // Траты для режима «Я / Партнёр / Вместе». Мои и партнёра лежат в разных таблицах;
 // здесь они читаются нужными и помечаются владельцем.
 
-import { partnerView } from './currencyFix';
+import { partnerView, type PartnerAmount } from './currencyFix';
 import { categoryName } from '../lib/i18n';
 import type { Table } from 'dexie';
 import { db, type Category, type Expense } from './db';
@@ -10,7 +10,7 @@ import { monthRange } from '../lib/dates';
 
 export type Scope = 'me' | 'partner' | 'together';
 export type Owner = 'me' | 'partner';
-export type OwnedExpense = Expense & { owner: Owner; localFix?: boolean };
+export type OwnedExpense = PartnerAmount & { owner: Owner };
 
 type ExpenseTable = Table<Expense, string>;
 

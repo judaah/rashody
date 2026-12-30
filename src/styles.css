@@ -2707,3 +2707,34 @@ select:focus-visible {
   font-size: 15px;
   padding: 13px 4px 4px;
 }
+
+.euro-auto .row-main {
+  gap: 5px;
+}
+.euro-auto .row-sub {
+  line-height: 1.4;
+}
+.euro-toggle {
+  display: flex;
+  align-items: center;
+  flex: none;
+  padding: 3px;
+  width: 46px;
+  height: 28px;
+  background: var(--faint);
+  border-radius: 16px;
+}
+.euro-toggle::before {
+  content: '';
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px #25081430;
+}
+.euro-auto[aria-checked='true'] .euro-toggle {
+  background: var(--accent);
+}
+.euro-auto[aria-checked='true'] .euro-toggle::before {
+  transform: translateX(18px);
+}

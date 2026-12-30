@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { db, type Expense } from '../db/db';
+import { autoEuroDevice, refreshPartnerRates } from '../db/currencyFix';
 import { allCategories } from '../db/repo';
 import { mergeCategories, type OwnedExpense, type Scope } from '../db/scope';
 import { getPairing, getPartner } from '../db/sync';
@@ -94,6 +95,34 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
     };
   }, []);
 
+  const euroDevice = useLive(autoEuroDevice, []);
+  const autoEuro = !!partner && euroDevice === partner.device;
+  useEffect(() => {
+    if (!autoEuro) return;
+    let active = true;
+    let busy = false;
+    const tick = async () => {
+      if (busy || !navigator.onLine || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        await refreshPartnerRates(() => active && document.visibilityState !== 'hidden');
+      } catch (err) {
+        console.warn('EUR', err);
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    const timer = setInterval(tick, 60 * 60 * 1000);
+    window.addEventListener('online', tick);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('online', tick);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, [autoEuro, partner?.etag]);
   const currencies = useLive(currencyPreferences, []);
 
   if (!categoryList || !currencies) return null;
@@ -119,7 +148,7 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
   };
 
   const add = (scan = false) => {
-    if (scope === 'partner') setScope('me');
+    if (scope === 'partner') setScope(autoEuro ? 'together' : 'me');
     setEditor({ mode: 'add', scan });
   };
   const addLabel = t('Добавить трату', 'Add expense', 'Aggiungi spesa');
@@ -161,7 +190,17 @@ export function App({ inviteCode = null }: { inviteCode?: string | null }) {
           )}
           {tab === 'reports' && <Reports categories={categories} onOpenCategory={(id, ym) => showHistory(id, ym)} scope={scope} />}
           {tab === 'settings' && (
-            <Settings categoryList={categoryList} categories={categories} onShowHistory={() => showHistory(null)} inviteCode={inviteCode} />
+            <Settings
+              autoEuro={autoEuro}
+              onEuroEnabled={() => {
+                setScope('together');
+                setTab('home');
+              }}
+              categoryList={categoryList}
+              categories={categories}
+              onShowHistory={() => showHistory(null)}
+              inviteCode={inviteCode}
+            />
           )}
         </main>
 
